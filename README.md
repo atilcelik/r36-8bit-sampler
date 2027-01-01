@@ -17,6 +17,7 @@ R36 Plus / R36S gibi ArkOS yüklü el konsollarını **8 bit sampler ve davul ma
 - **Canlı çalma**: yön tuşları ve A/B/X/Y sekiz pad olur. Kayıt en yakın adıma oturur.
 - **8 bit ses**: kanal başına 1-8 bit, 2-22 kHz örnekleme hızı, perde, süre, başlangıç/bitiş, ters çalma.
 - **Kendi sesleriniz**: WAV dosyaları açılışta 8 bit mono'ya çevrilir.
+- **WAV çıktısı**: parçanızı ses dosyası olarak SD karta yazar.
 - **Otomatik kayıt**: değişiklikler birkaç saniye içinde kaydedilir. Ayrıca 8 kayıt yeri var.
 - ARCADE ana ekranında kendi menüsü olur. Oyunlarınıza ve diğer ayarlara dokunmaz.
 
@@ -84,6 +85,16 @@ scp *.wav ark@KONSOL_IP:/roms/sampler/samples/
 ```
 
 Sampler'ı yeniden açın, **SES** sayfasında **KAYNAK** satırından sesi seçin. 10 saniyeden uzun sesler kesilir. Alt klasör kullanabilirsiniz. Şarkılar `/roms/sampler/songs` içinde durur.
+
+## Müziği dışarı alma
+
+**ŞARKI** sayfasında **WAV YAP** satırına gelip A'ya basın. MOD "ŞARKI" ise zincir baştan sona bir kez, "TEK DESEN" ise seçili desen dört kez yazılır. Dosyalar 44,1 kHz, 16 bit mono WAV olarak `/roms/sampler/wav/muzik-001.wav`, `muzik-002.wav` diye sıralanır.
+
+SD kartı bilgisayara takıp `sampler/wav` klasöründen alın ya da Wi-Fi ile kopyalayın:
+
+```bash
+scp "ark@KONSOL_IP:/roms/sampler/wav/*.wav" .
+```
 
 ## Tarayıcıda deneme
 

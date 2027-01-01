@@ -44,6 +44,10 @@ int main(int c,char**v){ if(c<2)return 1; O=v[1]; core_init(44100);
   tap(B_R1); shot("sarki"); tap(B_DOWN);tap(B_DOWN);tap(B_DOWN);tap(B_DOWN);while(core_poll());tap(B_A);T(core_poll()==(REQ_SAVE<<8|1));core_result(REQ_SAVE,1);shot("mesaj");
   tap(B_A);T(core_poll()==0);tap(B_A);T(core_poll()==(REQ_SAVE<<8|1));
   memcpy(z,core_state(),n);T(core_load_state(z,n)==1);T(!memcmp(z,core_state(),n));T(core_load_state(z,n-1)==0);
+  /* WAV disa aktarma: sarki modunda zincir uzunlugu + kuyruk */
+  {core_load_state(z,n);u8*s=core_state();s[6]=1;for(int i=0;i<16;i++)s[9+i]=i<3?i&1:255;double want=3*4*60.0/s[4]*44100;
+   core_export_start();long tot=0;int k,pk=0;while((k=core_export(b,1024))){tot+=k;for(int i=0;i<k;i++)if(abs(b[i])>pk)pk=abs(b[i]);if(tot>44100*60)break;}
+   printf("disa aktarma %.2f sn, zincir %.2f sn\n",tot/44100.,want/44100);T(tot>=want-2048&&tot<want+44100*5+4096);T(pk>4000);T(peak(4410)==0);tap(B_START);T(peak(44100*8)>3000);peak(44100*8);T(peak(4410*4)>0);tap(B_START);}
   /* bozuk kayit cokertmesin */
   for(int i=0;i<300;i++){for(int k=0;k<n;k++)y[k]=rand();memcpy(y,"R8S1",4);T(core_load_state(y,n));tap(B_START);peak(3000);core_draw();for(int k=0;k<4;k++){tap(B_R1);core_draw();}}
   /* rastgele tus */

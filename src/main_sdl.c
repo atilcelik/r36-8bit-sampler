@@ -40,6 +40,20 @@ static int save(int slot){
 static int load(int slot){ char p[600]; songPath(p,sizeof p,slot); long n; u8*b=slurp(p,&n,1<<20); if(!b)return 0;
   SDL_LockAudioDevice(dev); int ok=core_load_state(b,(int)n); SDL_UnlockAudioDevice(dev); free(b); return ok; }
 
+static void le(u8*p,u32 v,int n){while(n--){*p++=(u8)v;v>>=8;}}
+/* Parcayi root/wav/muzik-NNN.wav olarak yazar. Dosya numarasini, hata olursa 0 dondurur. */
+static int export_wav(int rate){
+  char p[600]; int no=1; snprintf(p,sizeof p,"%s/wav",root); mkdir(p,0755);
+  for(;no<1000;no++){snprintf(p,sizeof p,"%s/wav/muzik-%03d.wav",root,no);if(access(p,F_OK))break;} if(no==1000)return 0;
+  FILE*f=fopen(p,"wb"); if(!f)return 0;
+  u8 h[44]="RIFF....WAVEfmt "; u32 by=0; int n,ok=fwrite(h,1,44,f)==44; i16 b[1024];
+  SDL_LockAudioDevice(dev); core_export_start();
+  while((n=core_export(b,1024))){ if(ok&&fwrite(b,2,n,f)!=(size_t)n)ok=0; by+=(u32)n*2; }
+  SDL_UnlockAudioDevice(dev);
+  le(h+4,36+by,4);le(h+16,16,4);le(h+20,1,2);le(h+22,1,2);le(h+24,rate,4);le(h+28,rate*2,4);le(h+32,2,2);le(h+34,16,2);memcpy(h+36,"data",4);le(h+40,by,4);
+  if(fseek(f,0,SEEK_SET)||fwrite(h,1,44,f)!=44||fflush(f)||fsync(fileno(f)))ok=0; if(fclose(f))ok=0;
+  if(!ok){unlink(p);return 0;} fprintf(stderr,"yazildi: %s\n",p); return no; }
+
 static int keymap(int k){ switch(k){
   case SDLK_UP:return B_UP;case SDLK_DOWN:return B_DOWN;case SDLK_LEFT:return B_LEFT;case SDLK_RIGHT:return B_RIGHT;
   case SDLK_z:return B_A;case SDLK_x:return B_B;case SDLK_a:return B_X;case SDLK_s:return B_Y;case SDLK_q:return B_L1;case SDLK_w:return B_R1;
@@ -86,6 +100,7 @@ int main(int c,char**v){
     Uint32 now=SDL_GetTicks(); SDL_LockAudioDevice(dev); core_tick((int)(now-last)); int q=core_poll(); u32*px=core_draw(); SDL_UnlockAudioDevice(dev); last=now;
     int code=q>>8,slot=q&255;
     if(code==REQ_SAVE)core_result(code,save(slot)); else if(code==REQ_LOAD)core_result(code,load(slot));
+    else if(code==REQ_EXPORT){int no=export_wav(dev?got.freq:44100);core_result(code,no);last=SDL_GetTicks();}
     else if(code==REQ_AUTOSAVE)core_result(code,save(0)); else if(code==REQ_QUIT)run=0;
     SDL_UpdateTexture(tx,0,px,SCR*4); SDL_SetRenderDrawColor(r,0x26,0x23,0x2B,255); SDL_RenderClear(r); SDL_RenderCopy(r,tx,0,&dst); SDL_RenderPresent(r);
     if(maxMs&&now-t0>(Uint32)maxMs)run=0;

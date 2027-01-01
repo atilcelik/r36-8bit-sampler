@@ -52,6 +52,7 @@ static int SR=44100;
 static const int RATES[8]={2000,3000,4000,5500,8000,11025,16000,22050};
 static float SEMI[97], DEC[17];
 
+static int expSteps,expTail;
 static int playing,rec,roll,step,playPat,chainPos,stepLeft,stepLen,skipT[TR],rollLeft;
 static u32 held; static int repB=-1,repMs;
 static int selUsed;
@@ -203,9 +204,9 @@ static void play(int on){
 }
 void core_render(i16*out,int n){
   for(int i=0;i<n;i++){
-    if(playing){ if(--stepLeft<=0){step=(step+1)%ST;if(!step)advancePattern();stepSize();doStep();} }
+    if(playing){ if(--stepLeft<=0){if(expSteps&&!--expSteps){playing=0;goto mix;}step=(step+1)%ST;if(!step)advancePattern();stepSize();doStep();} }
     else if(roll){ if(--rollLeft<=0){rollLeft=15*SR/S.bpm;int sm[TR],m=padHeld(sm);for(int t=0;t<TR;t++)if(m>>t&1)trig(t,1,sm[t]);} }
-    float mix=0;
+    mix:; float mix=0;
     for(int t=0;t<TR;t++){ Voice*v=&V[t]; if(!v->on)continue;
       v->acc+=v->hz;
       if(v->acc>=SR){ v->acc%=SR; u32 p=(u32)(v->pos>>16);
@@ -220,6 +221,18 @@ void core_render(i16*out,int n){
     out[i]=(i16)(mix*32000);
     if(++scopeDiv>=SR/11025){scopeDiv=0;scope[scopeW]=(i8)(mix*127);scopeW=(scopeW+1)%SCR;}
   }
+}
+
+void core_export_start(void){
+  play(0);roll=0;for(int t=0;t<TR;t++)V[t].on=0;
+  int n=0;for(int i=0;i<16;i++)n+=S.chain[i]<PT; if(!S.song)n=4; if(!n)n=1;
+  expSteps=n*ST;expTail=5*SR;play(1);
+}
+int core_export(i16*out,int n){
+  int on=0;for(int t=0;t<TR;t++)on|=V[t].on;
+  if(!playing&&(!on||expTail<=0)){expSteps=0;play(0);for(int t=0;t<TR;t++)V[t].on=0;return 0;}
+  if(!playing)expTail-=n;
+  core_render(out,n);return n;
 }
 
 /* ---------------------------------------------------------------- kayit */
@@ -240,6 +253,7 @@ void core_slots(int m){slotMask=m;}
 void core_result(int r,int ok){
   if(r==REQ_SAVE){if(ok)slotMask|=1<<slot;say(ok?"KAYDED" I_ "LD" I_:"KAYDED" I_ "LEMED" I_ "!");}
   if(r==REQ_LOAD)say(ok?"Y" U_ "KLEND" I_:"Y" U_ "KLENEMED" I_ "!");
+  if(r==REQ_EXPORT){if(ok>0){char m[32]="WAV YAZILDI: ",n[12];num(n,ok);cpy(m+13,n,12);say(m);msgMs=4000;}else say("WAV YAZILAMADI!");}
   if(r==REQ_AUTOSAVE&&!ok){say("OTO KAYIT BA" S_ "ARISIZ!");touch();}
 }
 int core_poll(void){int r=req;if(r){req=0;return r;}if(reqAuto){reqAuto=0;return REQ_AUTOSAVE<<8;}return 0;}
@@ -299,7 +313,7 @@ static void pageSnd(int b){
 }
 static void pageSong(int b){
   int d=b==B_RIGHT?1:b==B_LEFT?-1:0, c=confirm; confirm=0;
-  if(b==B_UP){grow=(grow+6)%7;return;} if(b==B_DOWN){grow=(grow+1)%7;return;}
+  if(b==B_UP){grow=(grow+7)%8;return;} if(b==B_DOWN){grow=(grow+1)%8;return;}
   switch(grow){
     case 0:if(d||b==B_A){S.song^=1;chainPos=15;touch();}break;
     case 1:if(d)gcol=(gcol+d+16)&15;
@@ -309,7 +323,8 @@ static void pageSong(int b){
     case 3:if(d)slot=(slot-1+d+8)%8+1;break;
     case 4:if(b==B_A){if((slotMask>>slot&1)&&!c){confirm=1;say("DOLU! TEKRAR A: " U_ "ST" U_ "NE YAZ");}else req=REQ_SAVE<<8|slot;}break;
     case 5:if(b==B_A){if(!(slotMask>>slot&1))say("BU YER BO" S_);else if(!c){confirm=1;say("TEKRAR A: Y" U_ "KLE");}else req=REQ_LOAD<<8|slot;}break;
-    case 6:if(b==B_A)req=REQ_QUIT<<8;break;
+    case 6:if(b==B_A)req=REQ_EXPORT<<8;break;
+    case 7:if(b==B_A)req=REQ_QUIT<<8;break;
   }
 }
 static void press(int b){
@@ -417,9 +432,9 @@ static void draw2(void){
   hints(LF_ RT_ " DE" G_ "I" S_ "T" I_ "R A D" I_ "NLE B SIFIR","L2/R2 KANAL");
 }
 static void draw3(void){
-  static const char*N[7]={"MOD","Z" I_ "NC" I_ "R","8 B" I_ "T " C_ "IKI" S_,"KAYIT YER" I_,"KAYDET","Y" U_ "KLE",C_ "IKI" S_}; char b[8];
-  int y=40;
-  for(int i=0;i<7;i++){ int h=i==1?58:18;
+  static const char*N[8]={"MOD","Z" I_ "NC" I_ "R","8 B" I_ "T " C_ "IKI" S_,"KAYIT YER" I_,"KAYDET","Y" U_ "KLE","WAV YAP",C_ "IKI" S_}; char b[8];
+  int y=36;
+  for(int i=0;i<8;i++){ int h=i==1?56:17;
     if(i==grow)rect(4,y-4,232,h-2,INK); u32 c=i==grow?WHT:INK,e=i==grow?YEL:INK; text(8,y,N[i],c);
     if(i==0)text(128,y,S.song?S_ "ARKI":"TEK DESEN",e);
     if(i==1)for(int j=0;j<16;j++){int x=10+(j&7)*28,Y=y+11+(j>>3)*20,on=S.chain[j]<PT;
@@ -427,6 +442,7 @@ static void draw3(void){
       if(i==grow&&j==gcol){box(x-2,Y-2,28,21,WHT);}}
     if(i==2)text(128,y,S.master8?"A" C_ "IK":"KAPALI",e);
     if(i==3){num(b,slot);text(128,y,b,e);text(144,y,slotMask>>slot&1?"DOLU":"BO" S_,e);}
+    if(i==6)text(128,y,S.song?"Z" I_ "NC" I_ "R":"DESEN X4",e);
     y+=h;}
   hints(grow==1?LF_ RT_ " SE" C_ "  A DESEN  B S" I_ "L":UP_ DN_ " SE" C_ "  A/" LF_ RT_ " DE" G_ "I" S_ "T" I_ "R",
         S.song?"START: Z" I_ "NC" I_ "R" I_ " " C_ "AL":"START: DESEN" I_ " " C_ "AL");
