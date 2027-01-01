@@ -12,5 +12,6 @@ X(draw) u32*w_d(void){return core_draw();}
 X(addwav) int w_a(int len){return core_add_wav(nm,in,len);}
 X(poll) int w_p(void){return core_poll();}
 X(state) u8*w_s(void){return core_state();}  X(statesize) int w_ss(void){return core_state_size();}
-X(load) int w_l(int len){return core_load_state(in,len);}
-X(result) void w_re(int r,int ok){core_result(r,ok);}  X(slots) void w_sl(int m){core_slots(m);}
+X(songadd) int w_sa(int i,int len){return core_song_add(i,in,len);}  X(boot) void w_bo(int last,int len){core_boot(last,len?in:0,len);}
+X(song) const u8*w_so(int i){return core_song(i);}  X(commit) void w_c(void){core_commit();}
+X(result) void w_re(int r,int i,int ok){core_result(r,i,ok);}

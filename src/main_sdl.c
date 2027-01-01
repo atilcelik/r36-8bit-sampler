@@ -31,14 +31,31 @@ static int scan(const char*dir,int depth){
         if(b&&core_add_wav(l[i],b,(int)len))ok++; else fprintf(stderr,"atlandi: %s\n",p); free(b);}}}
     free(l[i]);}
   free(l); return ok; }
-static void songPath(char*o,size_t n,int slot){ if(slot)snprintf(o,n,"%s/songs/song%d.r8s",root,slot); else snprintf(o,n,"%s/songs/auto.r8s",root); }
-static int save(int slot){
-  char p[600],t[610]; songPath(p,sizeof p,slot); snprintf(t,sizeof t,"%s.tmp",p);
-  FILE*f=fopen(t,"wb"); if(!f)return 0; size_t n=core_state_size();
-  int ok=fwrite(core_state(),1,n,f)==n&&!fflush(f)&&!fsync(fileno(f)); if(fclose(f))ok=0;
-  if(ok&&rename(t,p))ok=0; if(!ok)unlink(t); return ok; }
-static int load(int slot){ char p[600]; songPath(p,sizeof p,slot); long n; u8*b=slurp(p,&n,1<<20); if(!b)return 0;
-  SDL_LockAudioDevice(dev); int ok=core_load_state(b,(int)n); SDL_UnlockAudioDevice(dev); free(b); return ok; }
+static void songPath(char*o,size_t n,int slot){ snprintf(o,n,"%s/songs/song%d.r8s",root,slot); }
+/* Once gecici dosyaya yazar, sonra adini degistirir: yarim kayit eskisini bozmaz. */
+static int put(const char*p,const void*d,size_t n){
+  char t[640]; snprintf(t,sizeof t,"%s.tmp",p); FILE*f=fopen(t,"wb"); if(!f)return 0;
+  int ok=fwrite(d,1,n,f)==n&&!fflush(f)&&!fsync(fileno(f)); if(fclose(f))ok=0;
+  if(ok&&rename(t,p))ok=0; if(!ok){fprintf(stderr,"yazilamadi: %s: %s\n",p,strerror(errno));unlink(t);} return ok; }
+/* Kayit isteklerini yerine getirir; baska istek varsa onu dondurur. */
+static int store(void){
+  for(int k=0;k<300;k++){
+    SDL_LockAudioDevice(dev); int q=core_poll(); SDL_UnlockAudioDevice(dev);
+    int code=q>>8,s=q&255,ok; char p[600];
+    if(code==REQ_WRITE){songPath(p,sizeof p,s);ok=put(p,core_song(s),core_state_size());}
+    else if(code==REQ_REMOVE){songPath(p,sizeof p,s);ok=!unlink(p)||errno==ENOENT;}
+    else if(code==REQ_LAST){char n[8];int l=snprintf(n,sizeof n,"%d\n",s);snprintf(p,sizeof p,"%s/songs/last.txt",root);ok=put(p,n,l);}
+    else return q;
+    SDL_LockAudioDevice(dev); core_result(code,s,ok); SDL_UnlockAudioDevice(dev);
+  } return 0; }
+static void library(void){
+  char p[600],q[620]; long n; u8*b; int last=0;
+  for(int i=1;i<=SONGS;i++){ songPath(p,sizeof p,i); if(access(p,F_OK))continue; b=slurp(p,&n,1<<20);
+    if(!core_song_add(i,b?b:(const u8*)"",b?(int)n:0))fprintf(stderr,"okunamayan sarki: %s\n",p); free(b); }
+  snprintf(p,sizeof p,"%s/songs/last.txt",root); FILE*f=fopen(p,"r"); if(f){if(fscanf(f,"%d",&last)!=1)last=0;fclose(f);}
+  snprintf(p,sizeof p,"%s/songs/auto.r8s",root); b=last?0:slurp(p,&n,1<<20);
+  core_boot(last,b,b?(int)n:0); store();
+  if(b){snprintf(q,sizeof q,"%s.eski",p);rename(p,q);free(b);} }
 
 static void le(u8*p,u32 v,int n){while(n--){*p++=(u8)v;v>>=8;}}
 /* Parcayi root/wav/muzik-NNN.wav olarak yazar. Dosya numarasini, hata olursa 0 dondurur. */
@@ -47,9 +64,10 @@ static int export_wav(int rate){
   for(;no<1000;no++){snprintf(p,sizeof p,"%s/wav/muzik-%03d.wav",root,no);if(access(p,F_OK))break;} if(no==1000)return 0;
   FILE*f=fopen(p,"wb"); if(!f)return 0;
   u8 h[44]="RIFF....WAVEfmt "; u32 by=0; int n,ok=fwrite(h,1,44,f)==44; i16 b[1024];
-  SDL_LockAudioDevice(dev); core_export_start();
+  SDL_PauseAudioDevice(dev,1);                          /* callback durur, kilit tutmaya gerek yok */
+  core_export_start();
   while((n=core_export(b,1024))){ if(ok&&fwrite(b,2,n,f)!=(size_t)n)ok=0; by+=(u32)n*2; }
-  SDL_UnlockAudioDevice(dev);
+  SDL_PauseAudioDevice(dev,0);
   le(h+4,36+by,4);le(h+16,16,4);le(h+20,1,2);le(h+22,1,2);le(h+24,rate,4);le(h+28,rate*2,4);le(h+32,2,2);le(h+34,16,2);memcpy(h+36,"data",4);le(h+40,by,4);
   if(fseek(f,0,SEEK_SET)||fwrite(h,1,44,f)!=44||fflush(f)||fsync(fileno(f)))ok=0; if(fclose(f))ok=0;
   if(!ok){unlink(p);return 0;} fprintf(stderr,"yazildi: %s\n",p); return no; }
@@ -82,8 +100,7 @@ int main(int c,char**v){
   core_init(dev?got.freq:44100);
   fprintf(stderr,"ekran %dx%d x%d  video=%s ses=%s %d Hz\n",W,H,z,SDL_GetCurrentVideoDriver(),dev?SDL_GetCurrentAudioDriver():"yok",dev?got.freq:0);
   fprintf(stderr,"%d WAV yuklendi\n",scan(p,0));
-  int mask=0; for(int i=1;i<=8;i++){char q[600];songPath(q,sizeof q,i);if(!access(q,R_OK))mask|=1<<i;} core_slots(mask);
-  load(0);
+  library();
   if(dev)SDL_PauseAudioDevice(dev,0);
 
   int ax[2]={-1,-1},run=1; Uint32 last=SDL_GetTicks(),t0=last;
@@ -97,15 +114,14 @@ int main(int c,char**v){
         if(b!=ax[i]){if(ax[i]>=0)button(ax[i],0);ax[i]=b;if(b>=0)button(b,1);}}break;
       case SDL_KEYDOWN:if(!e.key.repeat){if(e.key.keysym.sym==SDLK_ESCAPE)run=0;else button(keymap(e.key.keysym.sym),1);}break;
       case SDL_KEYUP:button(keymap(e.key.keysym.sym),0);break; }
-    Uint32 now=SDL_GetTicks(); SDL_LockAudioDevice(dev); core_tick((int)(now-last)); int q=core_poll(); u32*px=core_draw(); SDL_UnlockAudioDevice(dev); last=now;
-    int code=q>>8,slot=q&255;
-    if(code==REQ_SAVE)core_result(code,save(slot)); else if(code==REQ_LOAD)core_result(code,load(slot));
-    else if(code==REQ_EXPORT){int no=export_wav(dev?got.freq:44100);core_result(code,no);last=SDL_GetTicks();}
-    else if(code==REQ_AUTOSAVE)core_result(code,save(0)); else if(code==REQ_QUIT)run=0;
+    Uint32 now=SDL_GetTicks(); SDL_LockAudioDevice(dev); core_tick((int)(now-last)); u32*px=core_draw(); SDL_UnlockAudioDevice(dev); last=now;
+    int code=store()>>8;
+    if(code==REQ_EXPORT){int no=export_wav(dev?got.freq:44100);core_result(code,0,no);last=SDL_GetTicks();}
+    else if(code==REQ_QUIT)run=0;
     SDL_UpdateTexture(tx,0,px,SCR*4); SDL_SetRenderDrawColor(r,0x26,0x23,0x2B,255); SDL_RenderClear(r); SDL_RenderCopy(r,tx,0,&dst); SDL_RenderPresent(r);
     if(maxMs&&now-t0>(Uint32)maxMs)run=0;
     Uint32 el=SDL_GetTicks()-fs; if(el<16)SDL_Delay(16-el);
   }
-  int ok=save(0); if(!ok)fprintf(stderr,"son durum kaydedilemedi: %s\n",strerror(errno));
+  SDL_LockAudioDevice(dev); core_commit(); SDL_UnlockAudioDevice(dev); store();
   if(dev)SDL_CloseAudioDevice(dev); SDL_DestroyRenderer(r); SDL_DestroyWindow(w); SDL_Quit(); return 0;
 }

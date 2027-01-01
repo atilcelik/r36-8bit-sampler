@@ -8,6 +8,7 @@
 #define POOL (24*1024*1024)
 #define MAXS 512
 #define NAME 24
+#define TITLE 16
 #define MAXLEN (BASE*10)
 #define RD(f) ((int)((f)<0?(f)-0.5f:(f)+0.5f))
 
@@ -38,7 +39,9 @@ typedef struct { u8 on; i8 pitch; } Step;              /* on: 0 bos, 1 normal, 2
 typedef struct { Step s[TR][ST]; } Pattern;
 typedef struct {                                       /* hepsi tek bayt: dosyaya aynen yazilir */
   char magic[4]; u8 bpm,swing,song,master8,cur; u8 chain[16]; Track t[TR]; Pattern p[PT];
+  char title[TITLE];                                   /* R8S2 ile eklendi */
 } State;
+#define OLDSIZE ((int)sizeof(State)-TITLE)
 static State S;
 
 typedef struct { char name[NAME]; const i8 *d; int len, rate; } Sample;
@@ -56,8 +59,10 @@ static int expSteps,expTail;
 static int playing,rec,roll,step,playPat,chainPos,stepLeft,stepLen,skipT[TR],rollLeft;
 static u32 held; static int repB=-1,repMs;
 static int selUsed;
-static int page,row,col,srow,grow,gcol,slot=1,slotMask,confirm;
-static int flash[TR],msgMs,dirtyMs=-1,req,reqAuto;
+static int page=4,row,col,srow,grow,gcol,tcol,lrow,confirm;
+static State lib[SONGS+1],trash; static u8 used[SONGS+1],pend[SONGS+1]; /* used 2: okunamayan dosya, dokunma */
+static int cur,trashed,lastPend,failMs;
+static int flash[TR],msgMs,dirtyMs=-1,req;
 static char msg[32];
 static Pattern undo,clip; static int undoPat=-1,hasClip;
 static i8 scope[SCR]; static int scopeW,scopeDiv;
@@ -238,29 +243,103 @@ int core_export(i16*out,int n){
 /* ---------------------------------------------------------------- kayit */
 u8*core_state(void){return(u8*)&S;}
 int core_state_size(void){return sizeof S;}
-int core_load_state(const u8*d,int len){
-  if(len!=(int)sizeof S||d[0]!='R'||d[1]!='8'||d[2]!='S'||d[3]!='1')return 0;
-  play(0); for(int t=0;t<TR;t++)V[t].on=0;
-  for(int i=0;i<len;i++)((u8*)&S)[i]=d[i];
-  S.bpm=clampi(S.bpm,40,240);S.swing=clampi(S.swing,50,75);S.song=!!S.song;S.master8=!!S.master8;S.cur&=7;
-  for(int i=0;i<16;i++)if(S.chain[i]>=PT)S.chain[i]=255;
-  for(int t=0;t<TR;t++){Track*k=&S.t[t];k->src[NAME-1]=0;k->pitch=clampi(k->pitch,-24,24);k->rate=clampi(k->rate,0,7);k->bits=clampi(k->bits,1,8);
+static int parse(State*o,const u8*d,int len){
+  if(len<4||d[0]!='R'||d[1]!='8'||d[2]!='S')return 0;
+  if(!((d[3]=='1'&&len==OLDSIZE)||(d[3]=='2'&&len==(int)sizeof S)))return 0;
+  for(int i=0;i<(int)sizeof S;i++)((u8*)o)[i]=i<len?d[i]:0;
+  o->magic[3]='2';
+  o->bpm=clampi(o->bpm,40,240);o->swing=clampi(o->swing,50,75);o->song=!!o->song;o->master8=!!o->master8;o->cur&=7;
+  for(int i=0;i<16;i++)if(o->chain[i]>=PT)o->chain[i]=255;
+  for(int t=0;t<TR;t++){Track*k=&o->t[t];k->src[NAME-1]=0;k->pitch=clampi(k->pitch,-24,24);k->rate=clampi(k->rate,0,7);k->bits=clampi(k->bits,1,8);
     k->decay=clampi(k->decay,1,16);k->start=clampi(k->start,0,31);k->end=clampi(k->end,k->start+1,32);k->rev=!!k->rev;k->vol=clampi(k->vol,0,15);k->mute=!!k->mute;}
-  for(int p=0;p<PT;p++)for(int t=0;t<TR;t++)for(int i=0;i<ST;i++){Step*s=&S.p[p].s[t][i];if(s->on>2)s->on=0;s->pitch=clampi(s->pitch,-24,24);}
-  undoPat=-1;dirtyMs=-1;bind();return 1;
+  for(int p=0;p<PT;p++)for(int t=0;t<TR;t++)for(int i=0;i<ST;i++){Step*s=&o->p[p].s[t][i];if(s->on>2)s->on=0;s->pitch=clampi(s->pitch,-24,24);}
+  o->title[TITLE-1]=0;for(int i=0;i<TITLE-1;i++){u8 x=o->title[i];if(x&&x>6&&(x<32||x>126))o->title[i]='_';}
+  return 1;
 }
-void core_slots(int m){slotMask=m;}
-void core_result(int r,int ok){
-  if(r==REQ_SAVE){if(ok)slotMask|=1<<slot;say(ok?"KAYDED" I_ "LD" I_:"KAYDED" I_ "LEMED" I_ "!");}
-  if(r==REQ_LOAD)say(ok?"Y" U_ "KLEND" I_:"Y" U_ "KLENEMED" I_ "!");
+static void setState(const State*s){
+  play(0);for(int t=0;t<TR;t++)V[t].on=0;
+  S=*s;undoPat=-1;dirtyMs=-1;bind();
+}
+int core_load_state(const u8*d,int len){static State t;if(!parse(&t,d,len))return 0;setState(&t);return 1;}
+
+/* ---------------------------------------------------------------- sarki listesi */
+#include "demos.h"
+static void num3(char*o,const char*pre,int v){int n=0;for(;pre[n];n++)o[n]=pre[n];num(o+n,v);}
+static int freeSlot(void){for(int i=1;i<=SONGS;i++)if(!used[i])return i;return 0;}
+static int putSong(const State*s){int i=freeSlot();if(!i){say("L" I_ "STE DOLU");return 0;}lib[i]=*s;used[i]=1;pend[i]=1;return i;}
+void core_commit(void){if(dirtyMs<0||!cur)return;dirtyMs=-1;lib[cur]=S;used[cur]=1;pend[cur]=1;}
+static int rows(int*o){int n=0;for(int i=1;i<=SONGS;i++)if(used[i]==1)o[n++]=i;return n;}
+static void cursorTo(int slot){int l[SONGS],n=rows(l);for(int i=0;i<n;i++)if(l[i]==slot)lrow=i+1;}
+static void openSong(int slot){core_commit();cur=slot;lastPend=1;setState(&lib[slot]);cursorTo(slot);}
+static int demoMissing(int d){State*t=&demoTmp;demo(t,d);for(int i=1;i<=SONGS;i++)if(used[i]==1&&eq(lib[i].title,t->title))return 0;return 1;}
+static int addDemos(void){int n=0;for(int d=0;d<NDEMO;d++)if(demoMissing(d)){if(!putSong(&demoTmp))break;n++;}return n;}
+static int anyMissing(void){for(int d=0;d<NDEMO;d++)if(demoMissing(d))return 1;return 0;}
+static int missing;                                     /* hazir ritimlerden eksik var mi */
+static void newSong(void){static State t;blank(&t);int i=freeSlot();num3(t.title,S_ "ARKI ",i);i=putSong(&t);if(i){openSong(i);say("YEN" I_ " " S_ "ARKI");}}
+static void restoreSong(void){if(!trashed)say("S" I_ "L" I_ "NEN YOK");else if(putSong(&trash)){trashed=0;for(int i=SONGS;i;i--)if(used[i]==1&&pend[i]==1&&eq(lib[i].title,trash.title)){cursorTo(i);break;}missing=anyMissing();say("GER" I_ " GELD" I_);}}
+/* imlecteki sarkiyi ac; acildiysa 1 */
+static int openRow(int start){
+  int l[SONGS],n=rows(l); if(lrow<1||lrow>n||l[lrow-1]==cur)return 0;
+  int was=playing; openSong(l[lrow-1]); if(start||was)play(1); return 1;
+}
+static void pageList(int b){
+  int l[SONGS],n=rows(l),tot=n+1+missing,c=confirm; confirm=0;
+  if(b==B_UP)lrow=(lrow+tot-1)%tot; if(b==B_DOWN)lrow=(lrow+1)%tot;
+  if(b==B_L2)lrow=clampi(lrow-8,0,tot-1); if(b==B_R2)lrow=clampi(lrow+8,0,tot-1);
+  if(b==B_A){
+    if(!lrow)newSong();
+    else if(lrow>n){addDemos();missing=anyMissing();cursorTo(cur);say("HAZIRLAR EKLEND" I_);}
+    else if(!openRow(0))page=0;                         /* zaten acik: ritim sayfasina gec */
+  }
+  if(lrow<1||lrow>n)return;
+  int s=l[lrow-1];
+  if(b==B_X){core_commit();static State t;t=lib[s];int i=freeSlot();num3(t.title,S_ "ARKI ",i);i=putSong(&t);if(i){openSong(i);say("KOPYALANDI");}}
+  if(b==B_Y){
+    if(!c){confirm=1;say("S" I_ "LMEK " I_ C_ I_ "N TEKRAR Y");return;}
+    core_commit();trash=lib[s];trashed=1;used[s]=0;pend[s]=2;missing=anyMissing();
+    if(s==cur){cur=0;dirtyMs=-1;if(n==1)newSong();else openSong(l[lrow<n?lrow:lrow-2]);}
+    else {n=rows(l);if(lrow>n)lrow=n;}
+    say("S" I_ "L" I_ "ND" I_);
+  }
+}
+int core_song_add(int i,const u8*d,int len){if(i<1||i>SONGS)return 0;used[i]=parse(&lib[i],d,len)?1:2;
+  if(used[i]==1&&!lib[i].title[0])num3(lib[i].title,S_ "ARKI ",i);return used[i]==1;}
+static int same(const State*a,const State*b,int n){for(int k=0;k<n;k++)if(((const u8*)a)[k]!=((const u8*)b)[k])return 0;return 1;}
+void core_boot(int last,const u8*old,int len){
+  if(!last){                                            /* ilk acilis: hazirlar basa, kisinin sarkilari arkaya */
+    static State mine[SONGS+1],t; int m=0,o=0;
+    for(int i=1;i<=SONGS;i++)if(used[i]==1){mine[m++]=lib[i];used[i]=0;pend[i]=2;}
+    if(old&&parse(&t,old,len)){mine[m]=t;o=-1;for(int k=0;k<m;k++)if(same(&t,&mine[k],OLDSIZE))o=k;
+      if(o<0){o=m;num3(mine[m].title,S_ "ARKI ",m+1);m++;}}
+    else o=-1;
+    addDemos(); last=0;
+    for(int k=0;k<m;k++){int dup=0;for(int i=1;i<=SONGS&&!dup;i++)if(used[i]==1&&same(&lib[i],&mine[k],sizeof S))dup=i;
+      if(!dup)dup=putSong(&mine[k]); if(k==o)last=dup;}
+  }
+  missing=anyMissing();
+  if(last<1||last>SONGS||used[last]!=1){int l[SONGS];last=rows(l)?l[0]:0;}
+  dirtyMs=-1;cur=0; if(last)openSong(last);else newSong();
+  msgMs=0;
+}
+int core_page(void){return page;}
+const u8*core_song(int i){return(const u8*)&lib[i];}
+void core_result(int r,int i,int ok){
   if(r==REQ_EXPORT){if(ok>0){char m[32]="WAV YAZILDI: ",n[12];num(n,ok);cpy(m+13,n,12);say(m);msgMs=4000;}else say("WAV YAZILAMADI!");}
-  if(r==REQ_AUTOSAVE&&!ok){say("OTO KAYIT BA" S_ "ARISIZ!");touch();}
+  else if(!ok){say("KAYDED" I_ "LEMED" I_ "!");failMs=5000;if(r==REQ_LAST)lastPend=1;else if(!pend[i])pend[i]=r==REQ_WRITE?1:2;}
 }
-int core_poll(void){int r=req;if(r){req=0;return r;}if(reqAuto){reqAuto=0;return REQ_AUTOSAVE<<8;}return 0;}
+int core_poll(void){
+  if(failMs<=0){
+    for(int i=SONGS;i;i--)if(pend[i]){int k=pend[i];pend[i]=0;return(k==1?REQ_WRITE:REQ_REMOVE)<<8|i;}
+    if(lastPend){lastPend=0;return REQ_LAST<<8|cur;}
+  }
+  int r=req;req=0;return r;
+}
 
 /* ---------------------------------------------------------------- tuslar */
 static void snap(void){undo=S.p[S.cur];undoPat=S.cur;}
 static void combo(int b){
+  if(page==4&&(b==B_X||b==B_Y||b==B_B))return;
+  if(page==4&&b==B_A){restoreSong();return;}
   switch(b){
     case B_UP:case B_DOWN:S.bpm=clampi(S.bpm+(b==B_UP?1:-1),40,240);touch();break;
     case B_LEFT:case B_RIGHT:S.swing=clampi(S.swing+(b==B_RIGHT?1:-1),50,75);touch();break;
@@ -268,7 +347,7 @@ static void combo(int b){
     case B_Y:if(hasClip){snap();S.p[S.cur]=clip;touch();say("YAPI" S_ "TIRILDI");}else say("KOPYA YOK");break;
     case B_B:snap();for(int t=0;t<TR;t++)for(int i=0;i<ST;i++){S.p[S.cur].s[t][i].on=0;S.p[S.cur].s[t][i].pitch=0;}touch();say("DESEN TEM" I_ "ZLEND" I_);break;
     case B_A:if(undoPat>=0){S.cur=undoPat;Pattern p=S.p[S.cur];S.p[S.cur]=undo;undo=p;touch();say("GER" I_ " ALINDI");}break;
-    case B_START:reqAuto=0;req=REQ_QUIT<<8;break;
+    case B_START:core_commit();req=REQ_QUIT<<8;break;
   }
 }
 static void pageSeq(int b){
@@ -311,28 +390,33 @@ static void pageSnd(int b){
   }
   touch(); if(!playing)trig(row,2,0);
 }
+static const char ABC[]=" ABC" C_ "DEFG" G_ "HI" I_ "JKLMNO" O_ "PQRS" S_ "TU" U_ "VWXYZ0123456789-";
+static void editTitle(int d){
+  int n=0;while(S.title[n])n++; while(n<=tcol)S.title[n++]=' '; S.title[n]=0;
+  int k=0,z=sizeof ABC-1;while(k<z&&ABC[k]!=S.title[tcol])k++; if(k==z)k=0;
+  S.title[tcol]=ABC[(k+d+z)%z];
+  while(n&&S.title[n-1]==' ')S.title[--n]=0; touch();
+}
 static void pageSong(int b){
-  int d=b==B_RIGHT?1:b==B_LEFT?-1:0, c=confirm; confirm=0;
-  if(b==B_UP){grow=(grow+7)%8;return;} if(b==B_DOWN){grow=(grow+1)%8;return;}
+  int d=b==B_RIGHT?1:b==B_LEFT?-1:0;
+  if(b==B_UP){grow=(grow+5)%6;return;} if(b==B_DOWN){grow=(grow+1)%6;return;}
   switch(grow){
-    case 0:if(d||b==B_A){S.song^=1;chainPos=15;touch();}break;
-    case 1:if(d)gcol=(gcol+d+16)&15;
+    case 0:if(d)tcol=(tcol+d+14)%14;else if(b==B_A||b==B_B)editTitle(b==B_A?1:-1);break;
+    case 1:if(d||b==B_A){S.song^=1;chainPos=15;touch();}break;
+    case 2:if(d)gcol=(gcol+d+16)&15;
       else if(b==B_A){u8*x=&S.chain[gcol];*x=*x>=PT?0:(*x+1)%PT;touch();}
       else if(b==B_B){S.chain[gcol]=255;touch();}break;
-    case 2:if(d||b==B_A){S.master8^=1;touch();}break;
-    case 3:if(d)slot=(slot-1+d+8)%8+1;break;
-    case 4:if(b==B_A){if((slotMask>>slot&1)&&!c){confirm=1;say("DOLU! TEKRAR A: " U_ "ST" U_ "NE YAZ");}else req=REQ_SAVE<<8|slot;}break;
-    case 5:if(b==B_A){if(!(slotMask>>slot&1))say("BU YER BO" S_);else if(!c){confirm=1;say("TEKRAR A: Y" U_ "KLE");}else req=REQ_LOAD<<8|slot;}break;
-    case 6:if(b==B_A)req=REQ_EXPORT<<8;break;
-    case 7:if(b==B_A)req=REQ_QUIT<<8;break;
+    case 3:if(d||b==B_A){S.master8^=1;touch();}break;
+    case 4:if(b==B_A)req=REQ_EXPORT<<8;break;
+    case 5:if(b==B_A){core_commit();req=REQ_QUIT<<8;}break;
   }
 }
 static void press(int b){
   if(b==B_SELECT){selUsed=0;return;}
   if(held>>B_SELECT&1){selUsed=1;combo(b);return;}
-  if(b==B_START){play(!playing);return;}
-  if(b==B_L1||b==B_R1){page=(page+(b==B_R1?1:3))%4;roll=0;confirm=0;return;}
-  if(page==0)pageSeq(b);else if(page==1)pagePad(b);else if(page==2)pageSnd(b);else pageSong(b);
+  if(b==B_START){if(page==4&&openRow(1))return;play(!playing);return;}
+  if(b==B_L1||b==B_R1){page=(page+(b==B_R1?1:4))%5;roll=0;confirm=0;return;}
+  if(page==0)pageSeq(b);else if(page==1)pagePad(b);else if(page==2)pageSnd(b);else if(page==3)pageSong(b);else pageList(b);
 }
 void core_button(int b,int down){
   if(b<0||b>=B_COUNT)return;
@@ -340,12 +424,14 @@ void core_button(int b,int down){
   if(held>>b&1)return;
   held|=1u<<b; press(b);
   if(b>=B_UP&&b<=B_RIGHT&&(page!=1||(held>>B_SELECT&1))){repB=b;repMs=380;}
+  if((b==B_A||b==B_B)&&page==3&&grow==0&&!(held>>B_SELECT&1)){repB=b;repMs=380;}
 }
 void core_tick(int ms){
   if(repB>=0&&(repMs-=ms)<=0){repMs=80;if(page==1&&!(held>>B_SELECT&1))repB=-1;else press(repB);}
   if(msgMs>0)msgMs-=ms;
   for(int t=0;t<TR;t++)if(flash[t]>0)flash[t]-=ms;
-  if(dirtyMs>=0&&(dirtyMs+=ms)>3000){dirtyMs=-1;reqAuto=1;}
+  if(dirtyMs>=0&&(dirtyMs+=ms)>3000)core_commit();
+  if(failMs>0)failMs-=ms;
 }
 
 /* ---------------------------------------------------------------- ekran */
@@ -432,33 +518,48 @@ static void draw2(void){
   hints(LF_ RT_ " DE" G_ "I" S_ "T" I_ "R A D" I_ "NLE B SIFIR","L2/R2 KANAL");
 }
 static void draw3(void){
-  static const char*N[8]={"MOD","Z" I_ "NC" I_ "R","8 B" I_ "T " C_ "IKI" S_,"KAYIT YER" I_,"KAYDET","Y" U_ "KLE","WAV YAP",C_ "IKI" S_}; char b[8];
-  int y=36;
-  for(int i=0;i<8;i++){ int h=i==1?56:17;
-    if(i==grow)rect(4,y-4,232,h-2,INK); u32 c=i==grow?WHT:INK,e=i==grow?YEL:INK; text(8,y,N[i],c);
-    if(i==0)text(128,y,S.song?S_ "ARKI":"TEK DESEN",e);
-    if(i==1)for(int j=0;j<16;j++){int x=10+(j&7)*28,Y=y+11+(j>>3)*20,on=S.chain[j]<PT;
+  static const char*N[6]={"AD","MOD","Z" I_ "NC" I_ "R","8 B" I_ "T " C_ "IKI" S_,"WAV YAP",C_ "IKI" S_};
+  int y=40;
+  for(int i=0;i<6;i++){ int h=i==2?60:22;
+    if(i==grow)rect(4,y-5,232,h-2,INK); u32 c=i==grow?WHT:INK,e=i==grow?YEL:INK; text(8,y,N[i],c);
+    if(i==0){text(112,y,S.title,e);if(i==grow)rect(112+tcol*8,y+9,7,2,RED);}
+    if(i==1)text(112,y,S.song?S_ "ARKI":"TEK DESEN",e);
+    if(i==2)for(int j=0;j<16;j++){int x=10+(j&7)*28,Y=y+12+(j>>3)*20,on=S.chain[j]<PT;
       rect(x,Y,24,17,playing&&S.song&&j==chainPos?RED:on?YEL:CELL); if(on){char g[2]={(char)('A'+S.chain[j]),0};text(x+8,Y+5,g,INK);}
       if(i==grow&&j==gcol){box(x-2,Y-2,28,21,WHT);}}
-    if(i==2)text(128,y,S.master8?"A" C_ "IK":"KAPALI",e);
-    if(i==3){num(b,slot);text(128,y,b,e);text(144,y,slotMask>>slot&1?"DOLU":"BO" S_,e);}
-    if(i==6)text(128,y,S.song?"Z" I_ "NC" I_ "R":"DESEN X4",e);
+    if(i==3)text(112,y,S.master8?"A" C_ "IK":"KAPALI",e);
+    if(i==4)text(112,y,S.song?"Z" I_ "NC" I_ "R":"DESEN X4",e);
     y+=h;}
-  hints(grow==1?LF_ RT_ " SE" C_ "  A DESEN  B S" I_ "L":UP_ DN_ " SE" C_ "  A/" LF_ RT_ " DE" G_ "I" S_ "T" I_ "R",
+  hints(grow==0?LF_ RT_ " YER  A " I_ "LER" I_ " B GER" I_ " HARF":grow==2?LF_ RT_ " SE" C_ "  A DESEN  B S" I_ "L":UP_ DN_ " SE" C_ "  A/" LF_ RT_ " DE" G_ "I" S_ "T" I_ "R",
         S.song?"START: Z" I_ "NC" I_ "R" I_ " " C_ "AL":"START: DESEN" I_ " " C_ "AL");
 }
+static void draw4(void){
+  int l[SONGS],n=rows(l),tot=n+1+missing,top=clampi(lrow-5,0,tot>12?tot-12:0); char b[8];
+  for(int k=0;k<12&&top+k<tot;k++){ int i=top+k,y=34+k*15,on=i==lrow; u32 c=on?WHT:INK;
+    if(on)rect(0,y-1,SCR,15,INK);
+    if(i==0)text(8,y+3,"+ YEN" I_ " " S_ "ARKI",on?YEL:RED);
+    else if(i>n)text(8,y+3,"HAZIR R" I_ "T" I_ "MLER" I_ " GET" I_ "R",on?YEL:RED);
+    else{ const State*s=l[i-1]==cur?&S:&lib[l[i-1]];
+      rect(4,y+1,20,11,l[i-1]==cur?RED:TC[(l[i-1]-1)%TR]); if(l[i-1]==cur)text(10,y+3,playing?PL_:SQ_,WHT);else{num(b,i);text(14-slen(b)*4,y+3,b,WHT);}
+      text(30,y+3,s->title,c); num(b,s->bpm);text(232-slen(b)*8,y+3,b,on?YEL:DIM); } }
+  if(top+12<tot)rect(112,214,16,2,RED);
+  hints("A A" C_ "  X KOPYALA  Y S" I_ "L","START " C_ "AL  L1/R1 SAYFA");
+}
 u32*core_draw(void){
-  static const char*P[4]={"R" I_ "T" I_ "M","PAD","SES",S_ "ARKI"}; char b[8];
+  static const char*P[5]={"L" I_ "STE","R" I_ "T" I_ "M","PAD","SES",S_ "ARKI"}; char b[8];
   rect(0,0,SCR,SCR,BG); rect(0,0,SCR,13,INK);
-  for(int i=0;i<4;i++){if(i==page)rect(i*60,0,60,14,BG);textc(i*60+30,3,P[i],i==page?INK:DIM);}
+  for(int i=0;i<5;i++){int on=i==(page+1)%5;if(on)rect(i*48,0,48,14,BG);textc(i*48+24,3,P[i],on?INK:DIM);}
   char g[2]={(char)('A'+S.cur),0};
   if(page==2){char n[2]={(char)('1'+row),0};text(4,20,"KANAL",INK);text(52,20,n,TC[row]);if(S.t[row].mute)text(68,20,"SUSTU",RED);}
+  else if(page==4){text(4,20,S_ "ARKI L" I_ "STES" I_,INK);}
   else{text(4,20,"DESEN",INK);rect(48,17,13,13,RED);text(51,20,g,WHT);
     if(playing&&playPat!=S.cur){char q[3]={11,(char)('A'+playPat),0};text(68,20,q,RED);}}
   num(b,S.bpm);text(116,20,b,INK);text(144,20,"BPM",DIM); text(176,20,"%",DIM);num(b,S.swing);text(184,20,b,INK);
   text(218,20,playing?PL_:SQ_,playing?RED:DIM);
-  if(page==0)draw0();else if(page==1)draw1();else if(page==2)draw2();else draw3();
-  if(held>>B_SELECT&1){rect(0,176,SCR,64,INK);
+  if(page==0)draw0();else if(page==1)draw1();else if(page==2)draw2();else if(page==3)draw3();else draw4();
+  if((held>>B_SELECT&1)&&page==4){rect(0,176,SCR,64,INK);text(6,181,UP_ DN_ " TEMPO    " LF_ RT_ " SWING",WHT);
+    text(6,202,"A  S" I_ "L" I_ "NEN" I_ " GER" I_ " GET" I_ "R",trashed?WHT:DIM);text(6,223,"START  KAYDET VE " C_ "IK",YEL);}
+  else if(held>>B_SELECT&1){rect(0,176,SCR,64,INK);
     text(6,181,UP_ DN_ " TEMPO    " LF_ RT_ " SWING",WHT);text(6,195,"X  KOPYALA  Y  YAPI" S_ "TIR",WHT);
     text(6,209,"A  GER" I_ " AL  B  TEM" I_ "ZLE",WHT);text(6,223,"START  KAYDET VE " C_ "IK",YEL);}
   if(msgMs>0){rect(0,104,SCR,24,RED);textc(120,112,msg,WHT);}
@@ -466,19 +567,9 @@ u32*core_draw(void){
 }
 
 /* ---------------------------------------------------------------- baslangic */
-static void put(int p,int t,const char*s){for(int i=0;i<ST&&s[i];i++)S.p[p].s[t][i].on=s[i]=='x'?1:s[i]=='X'?2:0;}
-static void mel(int p,int t,const char*s){for(int i=0;i<ST&&s[i];i++)if(s[i]!='.'){S.p[p].s[t][i].on=1;S.p[p].s[t][i].pitch=s[i]=='c'?12:s[i]-'0';}}
 void core_init(int sr){
   SR=sr; SEMI[48]=1; for(int i=1;i<=48;i++){SEMI[48+i]=SEMI[47+i]*1.0594630944f;SEMI[48-i]=SEMI[49-i]/1.0594630944f;}
   float d=.012f; for(int i=0;i<17;i++){DEC[i]=d;d*=1.32f;}
   for(int i=0;i<NSY;i++)synth(&SY[i]);
-  S.magic[0]='R';S.magic[1]='8';S.magic[2]='S';S.magic[3]='1';
-  S.bpm=118;S.swing=54;S.master8=1; for(int i=0;i<16;i++)S.chain[i]=i<4?(i==3?1:0):255;
-  static const u8 VOL[TR]={15,12,7,9,11,6,7,9},BT[TR]={8,8,8,8,6,5,6,8};
-  for(int t=0;t<TR;t++){Track*k=&S.t[t];cpy(k->src,SY[t].n,NAME);k->rate=t<4?7:6;k->bits=BT[t];k->decay=16;k->end=32;k->vol=VOL[t];}
-  put(0,0,"X..x..x.X..x....");put(0,1,"....X.......X..x");put(0,2,"x.x.x.x.x.x.x.x.");
-  mel(0,4,"0..0..0...3.5...");mel(0,5,"0...7...........");mel(0,7,"0..3..7..c..7...");
-  put(1,0,"X..x..x.X.x.....");put(1,1,"....X.......X.xX");put(1,2,"x.xxx.x.x.xxx.x.");put(1,3,"............X...");
-  mel(1,4,"8..8..8...7.3...");mel(1,5,"8...3...........");mel(1,6,"0..3..7.....5.3.");
-  bind(); play(0);
+  demo(&demoTmp,0); setState(&demoTmp);
 }

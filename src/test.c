@@ -15,7 +15,7 @@ static int mk(u8*w,int fmt,int bits,int ch,int sr,int fr){int by=bits/8,dl=fr*by
   for(int i=0;i<fr*ch;i++){float s=((i/ch)/50)%2?.5f:-.5f;u8*p=w+44+i*by;if(fmt==3)memcpy(p,&s,4);else if(by==1)*p=128+(int)(s*127);else{int v=(int)(s*2147483000.);for(int k=0;k<by;k++)p[k]=v>>(8*(4-by+k));}}return 44+dl;}
 int main(int c,char**v){ if(c<2)return 1; O=v[1]; core_init(44100);
   int n=core_state_size(); u8*z=malloc(n),*y=malloc(n); 
-  T(peak(1000)==0); shot("ritim");
+  T(peak(1000)==0); tap(B_R1); shot("ritim");
   tap(B_START); int p=peak(44100*8*60/118/2>44100*8?44100*8:44100*4); T(p>6000&&p<=32000);
   FILE*f=fopen("/tmp/groove.raw","wb");fwrite(b,2,44100*4,f);fclose(f);
   { int clip=0; for(int i=0;i<44100*4;i++)clip+=abs(b[i])>=32000; printf("tepe %d, kirpilan ornek %d\n",p,clip); T(clip<200);} 
@@ -41,15 +41,40 @@ int main(int c,char**v){ if(c<2)return 1; O=v[1]; core_init(44100);
   tap(B_R1); tap(B_LEFT); T(peak(4410)>1000); tap(B_DOWN);tap(B_DOWN);tap(B_DOWN);for(int i=0;i<5;i++)tap(B_LEFT); shot("ses");
   for(int i=0;i<300;i++){tap(B_DOWN);tap(i%3?B_RIGHT:B_LEFT);peak(200);}
   /* sarki sayfasi, kayit */
-  tap(B_R1); shot("sarki"); tap(B_DOWN);tap(B_DOWN);tap(B_DOWN);tap(B_DOWN);while(core_poll());tap(B_A);T(core_poll()==(REQ_SAVE<<8|1));core_result(REQ_SAVE,1);shot("mesaj");
-  tap(B_A);T(core_poll()==0);tap(B_A);T(core_poll()==(REQ_SAVE<<8|1));
+  tap(B_R1); shot("sarki"); 
   memcpy(z,core_state(),n);T(core_load_state(z,n)==1);T(!memcmp(z,core_state(),n));T(core_load_state(z,n-1)==0);
   /* WAV disa aktarma: sarki modunda zincir uzunlugu + kuyruk */
   {core_load_state(z,n);u8*s=core_state();s[6]=1;for(int i=0;i<16;i++)s[9+i]=i<3?i&1:255;double want=3*4*60.0/s[4]*44100;
    core_export_start();long tot=0;int k,pk=0;while((k=core_export(b,1024))){tot+=k;for(int i=0;i<k;i++)if(abs(b[i])>pk)pk=abs(b[i]);if(tot>44100*60)break;}
    printf("disa aktarma %.2f sn, zincir %.2f sn\n",tot/44100.,want/44100);T(tot>=want-2048&&tot<want+44100*5+4096);T(pk>4000);T(peak(4410)==0);tap(B_START);T(peak(44100*8)>3000);peak(44100*8);T(peak(4410*4)>0);tap(B_START);}
   /* bozuk kayit cokertmesin */
-  for(int i=0;i<300;i++){for(int k=0;k<n;k++)y[k]=rand();memcpy(y,"R8S1",4);T(core_load_state(y,n));tap(B_START);peak(3000);core_draw();for(int k=0;k<4;k++){tap(B_R1);core_draw();}}
+  for(int i=0;i<300;i++){for(int k=0;k<n;k++)y[k]=rand();memcpy(y,i&1?"R8S2":"R8S1",4);T(core_load_state(y,i&1?n:n-16));tap(B_START);peak(3000);core_draw();for(int k=0;k<5;k++){tap(B_R1);core_draw();}}
+  /* sarki listesi: ilk acilis, eski kayit tasima */
+  {static u8 disk[100][4000];static int have[100];int last=0;
+   #define DRAIN() for(int q;(q=core_poll());){int c=q>>8,i=q&255;if(c==REQ_WRITE){memcpy(disk[i],core_song(i),n);have[i]=1;}else if(c==REQ_REMOVE)have[i]=0;else if(c==REQ_LAST)last=i;}
+   #define CNT() ({int k=0;for(int i=1;i<100;i++)k+=have[i];k;})
+   u8 old[4000];core_load_state(z,n);memcpy(old,core_state(),n);old[3]='1';memcpy(disk[1],old,n-16);have[1]=1;
+   T(core_song_add(1,old,n-16)==1);T(core_song_add(5,(u8*)"bozuk",5)==0);
+   u8 wrk[4000];memcpy(wrk,old,n-16);wrk[4]=99;core_boot(0,wrk,n-16);DRAIN();
+   T(CNT()==13);T(!have[5]);T(last==14&&!memcmp(disk[13]+4,old+4,n-20)&&core_state()[4]==99);
+   for(int i=0;i<5&&core_page()!=4;i++)tap(B_R1); T(core_page()==4);shot("liste");
+   /* her hazir ritim ses versin, kirpilmasin */
+   tap(B_DOWN);for(int i=1;i<=12;i++){if(!have[i])continue;tap(B_DOWN);tap(B_START);core_export_start();long tot=0;int k,pk=0,cl=0;while((k=core_export(b,4096))){tot+=k;for(int j=0;j<k;j++){int a=abs(b[j]);if(a>pk)pk=a;cl+=a>=32000;}}
+     const char*ti=(char*)core_state()+n-16;printf("%2d %-15s bpm %3d  %5.1f sn tepe %5d kirpik %ld/binde\n",i,ti,core_state()[4],tot/44100.,pk,cl*1000L/tot);T(pk>8000);T(cl*1000L/tot<3);}
+   DRAIN();
+   /* degistir, baskasini ac, geri don: kayip yok */
+   u8 e0=core_state()[4];with(B_SELECT,B_UP);tap(B_UP);tap(B_A);T(core_state()[4]!=e0+1);tap(B_DOWN);tap(B_A);T(core_state()[4]==e0+1);DRAIN();T(disk[last][4]==e0+1);
+   /* kopya, sil, geri getir */
+   int c0=CNT();tap(B_X);DRAIN();T(CNT()==c0+1);tap(B_Y);DRAIN();T(CNT()==c0+1);tap(B_Y);DRAIN();T(CNT()==c0);with(B_SELECT,B_A);DRAIN();T(CNT()==c0+1);
+   /* hepsini sil: bos sarki kalir, hazirlar geri gelir */
+   for(int i=0;i<40;i++){tap(B_DOWN);tap(B_Y);tap(B_Y);}DRAIN();T(CNT()>=1);
+   for(int i=0;i<100;i++){tap(B_DOWN);tap(B_A);if(core_page()!=4)tap(B_L1);}DRAIN();T(CNT()>=12);
+   T(!have[5]);
+   /* yeniden acilis */
+   int c1=CNT();for(int i=1;i<100;i++)if(have[i])T(core_song_add(i,disk[i],n));core_boot(last,0,0);DRAIN();T(CNT()==c1);
+   /* ad */
+   tap(B_L1);tap(B_A);tap(B_RIGHT);for(int i=0;i<4;i++)tap(B_B);shot("sarki");core_result(REQ_WRITE,3,0);shot("mesaj");
+  }
   /* rastgele tus */
   core_load_state(z,n);for(int i=0;i<60000;i++){core_button(rand()%14,rand()&1);core_tick(rand()%40);core_render(b,rand()%600);if(i%7==0)core_draw();core_poll();}
   printf(bad?"%d HATA\n":"TUM TESTLER GECTI\n",bad); return bad; }

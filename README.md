@@ -4,21 +4,22 @@ R36 Plus / R36S gibi ArkOS yüklü el konsollarını **8 bit sampler ve davul ma
 
 *English summary at the bottom.*
 
-| Ritim | Pad | Nota |
+| Liste | Ritim | Pad |
 |---|---|---|
-| ![Ritim sayfası](docs/ritim.png) | ![Pad sayfası](docs/pad.png) | ![Nota modu](docs/nota.png) |
-| **Ses** | **Şarkı** | **SELECT menüsü** |
-| ![Ses sayfası](docs/ses.png) | ![Şarkı sayfası](docs/sarki.png) | ![SELECT menüsü](docs/select.png) |
+| ![Liste sayfası](docs/liste.png) | ![Ritim sayfası](docs/ritim.png) | ![Pad sayfası](docs/pad.png) |
+| **Nota** | **Ses** | **Şarkı** |
+| ![Nota modu](docs/nota.png) | ![Ses sayfası](docs/ses.png) | ![Şarkı sayfası](docs/sarki.png) |
 
 ## Özellikler
 
 - **8 kanal**: kick, snare, hihat, clap, bass, synth, lead, pluck. 17 hazır 8 bit ses var.
+- **Şarkı listesi**: 10 hazır ritim ve beş bölümlü (A-B-C-D-E) bir şarkıyla gelir. 99 şarkıya kadar yeni ekleyin, kopyalayın, adlandırın, silin.
 - **16 adım, 8 desen** (A-H), vurgu, adım başına nota, swing ve desen zinciri.
 - **Canlı çalma**: yön tuşları ve A/B/X/Y sekiz pad olur. Kayıt en yakın adıma oturur.
 - **8 bit ses**: kanal başına 1-8 bit, 2-22 kHz örnekleme hızı, perde, süre, başlangıç/bitiş, ters çalma.
 - **Kendi sesleriniz**: WAV dosyaları açılışta 8 bit mono'ya çevrilir.
 - **WAV çıktısı**: parçanızı ses dosyası olarak SD karta yazar.
-- **Otomatik kayıt**: değişiklikler birkaç saniye içinde kaydedilir. Ayrıca 8 kayıt yeri var.
+- **Otomatik kayıt**: her şarkı kendi dosyasına birkaç saniye içinde kaydedilir.
 - ARCADE ana ekranında kendi menüsü olur. Oyunlarınıza ve diğer ayarlara dokunmaz.
 
 ## Gereksinimler
@@ -55,7 +56,7 @@ cd ~/r36-8bit-sampler
 Ekran bir kez yeniden başlar.
 
 ### 4. Açın
-ARCADE ana ekranında **8 Bit Sampler** sistemine girin, START'a basın. Hazır ritim çalmaya başlar.
+ARCADE ana ekranında **8 Bit Sampler** sistemine girin, listeden bir ritim seçip START'a basın.
 
 ![ARCADE menü görseli](docs/menu-gorseli.png)
 
@@ -63,16 +64,20 @@ ARCADE ana ekranında **8 Bit Sampler** sistemine girin, START'a basın. Hazır 
 
 L1 / R1 sayfa değiştirir, START çalar ve durdurur.
 
-| Tuş | Ritim | Pad | Ses | Şarkı |
-|---|---|---|---|---|
-| ▲ ▼ ◀ ▶ | Adım ve kanal seç | Hihat, kick, clap, synth çal | Ayar seç, değiştir | Satır seç, değiştir |
-| A | Adım yaz / sil | Snare çal | Dinle | Onayla, desen seç |
-| B | Vurgulu yaz | Lead çal | Ayarı sıfırla | Zincirden sil |
-| X | Dinle; basılı + ▲▼ nota | Pluck çal | Dinle | |
-| Y | Kanalı sustur | Bass çal | Kanalı sustur | |
-| L2 / R2 | Önceki / sonraki desen | Canlı kayıt / basılı: seri vuruş | Önceki / sonraki kanal | |
+| Tuş | Liste | Ritim | Pad | Ses | Şarkı |
+|---|---|---|---|---|---|
+| ▲ ▼ ◀ ▶ | Şarkı seç | Adım ve kanal seç | Hihat, kick, clap, synth çal | Ayar seç, değiştir | Satır seç, değiştir |
+| A | Aç; açıksa ritme geç | Adım yaz / sil | Snare çal | Dinle | Onayla, desen ya da harf seç |
+| B | | Vurgulu yaz | Lead çal | Ayarı sıfırla | Zincirden sil, önceki harf |
+| X | Kopyala | Dinle; basılı + ▲▼ nota | Pluck çal | Dinle | |
+| Y | Sil (iki kez bas) | Kanalı sustur | Bass çal | Kanalı sustur | |
+| L2 / R2 | 8 satır atla | Önceki / sonraki desen | Canlı kayıt / basılı: seri vuruş | Önceki / sonraki kanal | |
+
+![SELECT menüsü](docs/select.png)
 
 **SELECT basılıyken:** ▲▼ tempo, ◀▶ swing, X deseni kopyala, Y yapıştır, A geri al, B deseni temizle, START kaydet ve çık.
+
+**Listede SELECT basılı + A:** son silinen şarkıyı geri getirir. Hazır ritimlerden silinen olursa listenin sonunda **HAZIR RİTİMLERİ GETİR** satırı çıkar.
 
 **Pad sayfasında SELECT'e kısa basış:** tuşları sırayla bass, synth, lead ve pluck'ın notalarına çevirir.
 
@@ -84,11 +89,11 @@ WAV dosyalarını `/roms/sampler/samples` klasörüne koyun. SD kartı bilgisaya
 scp *.wav ark@KONSOL_IP:/roms/sampler/samples/
 ```
 
-Sampler'ı yeniden açın, **SES** sayfasında **KAYNAK** satırından sesi seçin. 10 saniyeden uzun sesler kesilir. Alt klasör kullanabilirsiniz. Şarkılar `/roms/sampler/songs` içinde durur.
+Sampler'ı yeniden açın, **SES** sayfasında **KAYNAK** satırından sesi seçin. Ses, o an açık olan şarkıya eklenir. 10 saniyeden uzun sesler kesilir. Alt klasör kullanabilirsiniz. Şarkılar `/roms/sampler/songs` içinde durur.
 
 ## Müziği dışarı alma
 
-**ŞARKI** sayfasında **WAV YAP** satırına gelip A'ya basın. MOD "ŞARKI" ise zincir baştan sona bir kez, "TEK DESEN" ise seçili desen dört kez yazılır. Dosyalar 44,1 kHz, 16 bit mono WAV olarak `/roms/sampler/wav/muzik-001.wav`, `muzik-002.wav` diye sıralanır.
+**ŞARKI** sayfasında **WAV YAP** satırına gelip A'ya basın. MOD "ŞARKI" ise zincir baştan sona bir kez, "TEK DESEN" ise seçili desen dört kez yazılır. Şarkının adı aynı sayfadaki **AD** satırından değişir. Dosyalar 44,1 kHz, 16 bit mono WAV olarak `/roms/sampler/wav/muzik-001.wav`, `muzik-002.wav` diye sıralanır.
 
 SD kartı bilgisayara takıp `sampler/wav` klasöründen alın ya da Wi-Fi ile kopyalayın:
 
@@ -122,6 +127,7 @@ Menü girişi ve program silinir. `/roms/sampler` içindeki sesleriniz ve şark�
 | Dosya | Görevi |
 |---|---|
 | `src/core.c` | Ses motoru, sıralayıcı ve ekran (donanımdan bağımsız) |
+| `src/demos.h` | Hazır ritimler ve şarkı |
 | `src/main_sdl.c` | Konsol ön yüzü (SDL2) |
 | `src/wasm.c`, `web/page.html` | Tarayıcı sürümü |
 | `menu/` | ARCADE menü kaydı ve görselleri |
@@ -135,7 +141,7 @@ Bu proje [Claude Code](https://claude.com/claude-code) ile yapıldı. Yazı tipi
 
 ## English summary
 
-Turns an **ArkOS** handheld (R36 Plus / R36S family, RK3326) into an **8-bit sampler and drum machine**: 8 tracks (drums, bass, synth, two melodic voices), 16 steps, 8 patterns, live pad recording, pattern chaining, per-track bit depth and sample rate, and your own WAV files from `/roms/sampler/samples`. Enable SSH on the console, copy this repo to it, run `./install.sh`, then open **8 Bit Sampler** on the EmulationStation main screen. `~/sampler8/uninstall.sh` removes it. To try it without a console, open `web/index.html` in a browser. The UI is in Turkish.
+Turns an **ArkOS** handheld (R36 Plus / R36S family, RK3326) into an **8-bit sampler and drum machine**: 8 tracks (drums, bass, synth, two melodic voices), 16 steps, 8 patterns, a song list with 10 starter beats and one five-section song, live pad recording, pattern chaining, per-track bit depth and sample rate, and your own WAV files from `/roms/sampler/samples`. Enable SSH on the console, copy this repo to it, run `./install.sh`, then open **8 Bit Sampler** on the EmulationStation main screen. `~/sampler8/uninstall.sh` removes it. To try it without a console, open `web/index.html` in a browser. The UI is in Turkish.
 
 ## Lisans
 
