@@ -1,0 +1,131 @@
+# 8 Bit Sampler
+
+R36 Plus / R36S gibi ArkOS yüklü el konsollarını **8 bit sampler ve davul makinesine** dönüştürür. Davul, bass, synth ve melodi kanallarıyla 16 adımlı ritim yazar, tuşlarla canlı çalar, kendi WAV seslerinizi 8 bit'e çevirirsiniz.
+
+*English summary at the bottom.*
+
+| Ritim | Pad | Nota |
+|---|---|---|
+| ![Ritim sayfası](docs/ritim.png) | ![Pad sayfası](docs/pad.png) | ![Nota modu](docs/nota.png) |
+| **Ses** | **Şarkı** | **SELECT menüsü** |
+| ![Ses sayfası](docs/ses.png) | ![Şarkı sayfası](docs/sarki.png) | ![SELECT menüsü](docs/select.png) |
+
+## Özellikler
+
+- **8 kanal**: kick, snare, hihat, clap, bass, synth, lead, pluck. 17 hazır 8 bit ses var.
+- **16 adım, 8 desen** (A-H), vurgu, adım başına nota, swing ve desen zinciri.
+- **Canlı çalma**: yön tuşları ve A/B/X/Y sekiz pad olur. Kayıt en yakın adıma oturur.
+- **8 bit ses**: kanal başına 1-8 bit, 2-22 kHz örnekleme hızı, perde, süre, başlangıç/bitiş, ters çalma.
+- **Kendi sesleriniz**: WAV dosyaları açılışta 8 bit mono'ya çevrilir.
+- **Otomatik kayıt**: değişiklikler birkaç saniye içinde kaydedilir. Ayrıca 8 kayıt yeri var.
+- ARCADE ana ekranında kendi menüsü olur. Oyunlarınıza ve diğer ayarlara dokunmaz.
+
+## Gereksinimler
+
+- ArkOS yüklü, RK3326 işlemcili bir konsol. 720×720 ekranlı R36 Plus için hazırlandı. Görüntü diğer ekranlarda ortalanır, ama onlarda denenmedi.
+- İlk sürümdür: bir R36 Plus'a kuruldu, otomatik testleri geçti. Cihaz üzerindeki görüntü, ses ve tuş denemesi henüz tamamlanmadı.
+- Kurulum için konsolla aynı Wi-Fi'de bir bilgisayar.
+
+Ek yazılım gerekmez; ArkOS'un kendi SDL2 kütüphanesi kullanılır.
+
+## Kurulum
+
+### 1. Konsolda SSH'ı açın
+ARCADE → **Options** → **Enable Remote Services**. IP adresi **Options → Network Info** ekranında yazar.
+
+### 2. Dosyaları konsola kopyalayın
+Bilgisayarınızda (`KONSOL_IP` yerine konsolun adresini yazın):
+
+```bash
+git clone https://github.com/atilcelik/r36-8bit-sampler.git
+scp -r r36-8bit-sampler ark@KONSOL_IP:/home/ark/
+```
+
+ArkOS'un varsayılan kullanıcı adı ve şifresi `ark` / `ark`. Şifre yazarken ekranda görünmez.
+
+### 3. Kurun
+
+```bash
+ssh ark@KONSOL_IP
+cd ~/r36-8bit-sampler
+./install.sh
+```
+
+Ekran bir kez yeniden başlar.
+
+### 4. Açın
+ARCADE ana ekranında **8 Bit Sampler** sistemine girin, START'a basın. Hazır ritim çalmaya başlar.
+
+![ARCADE menü görseli](docs/menu-gorseli.png)
+
+## Tuşlar
+
+L1 / R1 sayfa değiştirir, START çalar ve durdurur.
+
+| Tuş | Ritim | Pad | Ses | Şarkı |
+|---|---|---|---|---|
+| ▲ ▼ ◀ ▶ | Adım ve kanal seç | Hihat, kick, clap, synth çal | Ayar seç, değiştir | Satır seç, değiştir |
+| A | Adım yaz / sil | Snare çal | Dinle | Onayla, desen seç |
+| B | Vurgulu yaz | Lead çal | Ayarı sıfırla | Zincirden sil |
+| X | Dinle; basılı + ▲▼ nota | Pluck çal | Dinle | |
+| Y | Kanalı sustur | Bass çal | Kanalı sustur | |
+| L2 / R2 | Önceki / sonraki desen | Canlı kayıt / basılı: seri vuruş | Önceki / sonraki kanal | |
+
+**SELECT basılıyken:** ▲▼ tempo, ◀▶ swing, X deseni kopyala, Y yapıştır, A geri al, B deseni temizle, START kaydet ve çık.
+
+**Pad sayfasında SELECT'e kısa basış:** tuşları sırayla bass, synth, lead ve pluck'ın notalarına çevirir.
+
+## Kendi seslerinizi ekleme
+
+WAV dosyalarını `/roms/sampler/samples` klasörüne koyun. SD kartı bilgisayara takabilir ya da SSH kullanabilirsiniz:
+
+```bash
+scp *.wav ark@KONSOL_IP:/roms/sampler/samples/
+```
+
+Sampler'ı yeniden açın, **SES** sayfasında **KAYNAK** satırından sesi seçin. 10 saniyeden uzun sesler kesilir. Alt klasör kullanabilirsiniz. Şarkılar `/roms/sampler/songs` içinde durur.
+
+## Tarayıcıda deneme
+
+Konsolsuz denemek için `web/index.html` dosyasını indirip tarayıcıda açın. Aynı ses motoru çalışır; telefonda dokunmatik tuşlar, bilgisayarda klavye kullanılır.
+
+<img src="docs/tarayici.png" width="300" alt="Tarayıcı sürümü">
+
+## Kaldırma
+
+```bash
+~/sampler8/uninstall.sh
+```
+
+Menü girişi ve program silinir. `/roms/sampler` içindeki sesleriniz ve şarkılarınız kalır.
+
+## Sorun giderme
+
+- **Log**: `/tmp/sampler8.log`. Ekran, ses ve kumanda bilgisi ile okunamayan WAV'lar burada yazar.
+- **ArkOS güncellemesinden sonra menü kayboldu**: `./install.sh` komutunu tekrar çalıştırın.
+- **Menüde logo yerine yazı görünüyor**: Logo `R36S-simple-theme` düzenindeki temalar için hazır. Diğer temalarda ad yazıyla görünür, sampler yine açılır.
+- **Güvenlik**: SSH'ı açık tutuyorsanız varsayılan şifreyi **Options → Change Password** ile değiştirin.
+
+## Geliştirme
+
+| Dosya | Görevi |
+|---|---|
+| `src/core.c` | Ses motoru, sıralayıcı ve ekran (donanımdan bağımsız) |
+| `src/main_sdl.c` | Konsol ön yüzü (SDL2) |
+| `src/wasm.c`, `web/page.html` | Tarayıcı sürümü |
+| `menu/` | ARCADE menü kaydı ve görselleri |
+| `sampler` | Derlenmiş konsol programı (ARM64) |
+
+`./build.sh` konsol programını, `./build_web.sh` tarayıcı sürümünü derler. `./test.sh` testleri çalıştırır, `docs/shots.sh` görselleri üretir. Derleme için `pip install ziglang`, `gcc` ve `libsdl2-dev` gerekir.
+
+Bu proje [Claude Code](https://claude.com/claude-code) ile yapıldı. Yazı tipi: [font8x8](https://github.com/dhepper/font8x8) (kamu malı).
+
+---
+
+## English summary
+
+Turns an **ArkOS** handheld (R36 Plus / R36S family, RK3326) into an **8-bit sampler and drum machine**: 8 tracks (drums, bass, synth, two melodic voices), 16 steps, 8 patterns, live pad recording, pattern chaining, per-track bit depth and sample rate, and your own WAV files from `/roms/sampler/samples`. Enable SSH on the console, copy this repo to it, run `./install.sh`, then open **8 Bit Sampler** on the EmulationStation main screen. `~/sampler8/uninstall.sh` removes it. To try it without a console, open `web/index.html` in a browser. The UI is in Turkish.
+
+## Lisans
+
+MIT

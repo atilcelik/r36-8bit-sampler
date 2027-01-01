@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>8 Bit Sampler</title>
+<meta name="claude:search" content="Tarayıcıda çalışan 8 bit sampler ve davul makinesi. Kare ekranlı bir el konsolu gibi görünür; yön tuşları, A B X Y ve omuz tuşlarıyla 16 adımlı davul, bass, synth ve melodi yazılır, WAV dosyası yüklenir. Groovebox, drum machine, chiptune sequencer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#16807a;color:#fbf7ec;font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+main{max-width:500px;margin:0 auto;padding:12px 12px 32px}
+h1{font-size:32px;line-height:1.05;margin:4px 4px 12px}
+.dev{background:#26232b;border-radius:22px 22px 44px 44px;padding:12px 12px 24px;box-shadow:0 8px 0 #0f5b57;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:6px;background:#cfc8b6}
+button{font:700 16px/1 inherit;font-family:inherit;color:#fbf7ec;background:#4a4553;border:0;border-radius:10px;min-height:46px;touch-action:none;cursor:pointer;padding:0}
+button.on{background:#f4c13d;color:#26232b}
+button:focus-visible,label:focus-within,summary:focus-visible{outline:3px solid #f4c13d;outline-offset:2px}
+.sh{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.pads{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.x{display:grid;grid-template-columns:repeat(3,1fr);aspect-ratio:1;gap:2px}
+.x button{min-height:0;font-size:20px}
+.x button:nth-child(1){grid-area:1/2}.x button:nth-child(2){grid-area:2/1}.x button:nth-child(3){grid-area:2/3}.x button:nth-child(4){grid-area:3/2}
+.r button{border-radius:50%}
+.r button:nth-child(1){background:#2b62b8}.r button:nth-child(2){background:#5b8c2a}.r button:nth-child(3){background:#e2402a}.r button:nth-child(4){background:#a87400}
+.r button.on{background:#fbf7ec}
+.st{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:14px}
+label{display:block;margin:28px 0 6px;background:#f4c13d;color:#26232b;font-weight:700;text-align:center;padding:14px;border-radius:12px;cursor:pointer}
+label input{position:absolute;opacity:0;width:1px;height:1px}
+p{margin:6px 4px}
+#msg{min-height:24px;font-weight:700}
+summary{font-weight:700;font-size:18px;min-height:44px;padding:10px 4px;cursor:pointer}
+dl{display:grid;grid-template-columns:8.5em 1fr;gap:8px 10px;margin:0 4px}
+dt{font-weight:700}dd{margin:0}
+</style>
+</head>
+<body>
+<main>
+<h1>8 Bit Sampler</h1>
+<div class="dev" id="dev">
+<canvas id="cv" width="240" height="240" role="img" aria-label="Sampler ekranı"></canvas>
+<div class="sh"><button data-b="4">L1</button><button data-b="6">L2</button><button data-b="7">R2</button><button data-b="5">R1</button></div>
+<div class="pads">
+<div class="x"><button data-b="8" aria-label="Yukarı">▲</button><button data-b="10" aria-label="Sol">◀</button><button data-b="11" aria-label="Sağ">▶</button><button data-b="9" aria-label="Aşağı">▼</button></div>
+<div class="x r"><button data-b="2">X</button><button data-b="3">Y</button><button data-b="1">A</button><button data-b="0">B</button></div>
+</div>
+<div class="st"><button data-b="12">SELECT</button><button data-b="13">START</button></div>
+</div>
+<label>WAV yükle<input type="file" id="wav" accept=".wav,audio/wav,audio/x-wav" multiple></label>
+<p id="msg" role="status">START'a bas, hazır ritim çalsın.</p>
+<p>Yüklediğin WAV'ı SES sayfasında KAYNAK satırından seç. Sayfayı kapatınca WAV'lar silinir, ritimler bu tarayıcıda kalır.</p>
+<details open><summary>Tuşlar</summary>
+<dl>
+<dt>START</dt><dd>Çal, durdur</dd>
+<dt>L1 / R1</dt><dd>Sayfa değiştir: Ritim, Pad, Ses, Şarkı</dd>
+<dt>A, B</dt><dd>Ritim sayfasında adım yaz, vurgulu yaz</dd>
+<dt>X basılı + ▲▼</dt><dd>Adımın notasını değiştir</dd>
+<dt>L2 / R2</dt><dd>Ritim sayfasında desen A ile H arası</dd>
+<dt>Pad: L2</dt><dd>Canlı kayıt. Sekiz tuş sekiz sesi çalar</dd>
+<dt>Pad: SELECT</dt><dd>Tuşları sırayla bass, synth, lead ve pluck notalarına çevirir</dd>
+<dt>SELECT basılı</dt><dd>Tempo, swing, kopyala, geri al, temizle</dd>
+<dt>Klavye</dt><dd>Oklar, Z=A, X=B, A=X, S=Y, Q W=L1 R1, E R=L2 R2, Enter, Backspace</dd>
+</dl></details>
+</main>
+<script>
+{
+const WASM="@@WASM@@";
+const $=i=>document.getElementById(i), msg=t=>$('msg').textContent=t;
+const dec=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), enc=a=>btoa(String.fromCharCode(...a));
+const get=k=>{try{return localStorage.getItem('r8s-'+k)}catch{return null}};
+const set=(k,v)=>{try{localStorage.setItem('r8s-'+k,v);return 1}catch{return 0}};
+const start=async()=>{
+  const {instance}=await WebAssembly.instantiate(dec(WASM),{}), e=instance.exports;
+  const mem=()=>new Uint8Array(e.memory.buffer);
+  const AC=window.AudioContext||window.webkitAudioContext, ac=new AC({latencyHint:'interactive'});
+  e.init(ac.sampleRate);
+  const node=ac.createScriptProcessor(1024,0,1);
+  node.onaudioprocess=v=>{const o=v.outputBuffer.getChannelData(0),p=e.render(o.length),s=new Int16Array(e.memory.buffer,p,o.length);for(let i=0;i<o.length;i++)o[i]=s[i]/32768};
+  node.connect(ac.destination);
+  const wake=()=>{if(ac.state!=='running')ac.resume().catch(()=>{})};
+  addEventListener('pointerdown',wake,true);addEventListener('pointerup',wake,true);addEventListener('keydown',wake,true);
+
+  const save=k=>set(k,enc(mem().slice(e.state(),e.state()+e.statesize())));
+  const load=k=>{const v=get(k);if(!v)return 0;try{const d=dec(v);mem().set(d,e.inbuf());return e.load(d.length)}catch{return 0}};
+  let m=0;for(let i=1;i<9;i++)if(get(i))m|=1<<i;e.slots(m);load(0);
+
+  const btns=[...document.querySelectorAll('[data-b]')], down={};
+  const btn=(b,d)=>{e.button(b,d);btns.find(x=>x.dataset.b==b).classList.toggle('on',!!d)};
+  $('dev').addEventListener('pointerdown',v=>{const t=v.target.closest('[data-b]');if(!t)return;v.preventDefault();t.setPointerCapture(v.pointerId);down[v.pointerId]=+t.dataset.b;btn(+t.dataset.b,1)});
+  const up=v=>{const b=down[v.pointerId];if(b===undefined)return;delete down[v.pointerId];btn(b,0)};
+  addEventListener('pointerup',up);addEventListener('pointercancel',up);
+  $('dev').addEventListener('contextmenu',v=>v.preventDefault());
+  const K={ArrowUp:8,ArrowDown:9,ArrowLeft:10,ArrowRight:11,z:1,x:0,a:2,s:3,q:4,w:5,e:6,r:7,Enter:13,Backspace:12};
+  const key=(v,d)=>{const b=K[v.key.length>1?v.key:v.key.toLowerCase()];if(b===undefined||v.ctrlKey||v.metaKey||v.target.matches('summary,input'))return;v.preventDefault();if(!v.repeat)btn(b,d)};
+  addEventListener('keydown',v=>key(v,1));addEventListener('keyup',v=>key(v,0));
+  addEventListener('blur',()=>{for(let b=0;b<14;b++)btn(b,0)});
+  addEventListener('pagehide',()=>save(0));
+
+  $('wav').addEventListener('change',async v=>{
+    let ok=0;const bad=[];
+    for(const f of v.target.files){const d=new Uint8Array(await f.arrayBuffer());
+      const n=new TextEncoder().encode(f.name).slice(0,250);
+      if(d.length>e.insize()){bad.push(f.name);continue}
+      const M=mem();M.set(d,e.inbuf());M.set(n,e.namebuf());M[e.namebuf()+n.length]=0;
+      e.addwav(d.length)?ok++:bad.push(f.name)}
+    msg((ok?ok+' WAV yüklendi. SES sayfasında KAYNAK listesinin sonunda. ':'')+(bad.length?'Okunamadı: '+bad.join(', '):''));v.target.value='';
+  });
+
+  const cx=$('cv').getContext('2d'),im=cx.createImageData(240,240),px=new Uint32Array(im.data.buffer);
+  let last=performance.now();
+  const frame=t=>{e.tick(Math.min(200,Math.max(0,Math.round(t-last))));last=t;
+    const q=e.poll(),c=q>>8,s=q&255;if(c===1)e.result(1,save(s));else if(c===2)e.result(2,load(s));else if(c===3)e.result(3,save(0));else if(c===4){save(0);msg("Kaydedildi. Konsolda bu tuş ARCADE'e döner.")}
+    const p=new Uint32Array(e.memory.buffer,e.draw(),57600);
+    for(let i=0;i<57600;i++){const a=p[i];px[i]=(a&0xff00ff00)|(a>>16&255)|(a&255)<<16}
+    cx.putImageData(im,0,0);requestAnimationFrame(frame)};
+  requestAnimationFrame(frame);window.r8s=e;
+};
+start().catch(x=>msg('Sampler bu tarayıcıda açılamadı: '+x.message));
+}
+</script>
+</body>
+</html>
