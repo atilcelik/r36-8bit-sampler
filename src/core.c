@@ -61,6 +61,7 @@ static u32 held; static int repB=-1,repMs;
 static int selUsed;
 static int page=4,row,col,srow,grow,gcol,tcol,lrow,confirm;
 static State lib[SONGS+1],trash; static u8 used[SONGS+1],pend[SONGS+1]; /* used 2: okunamayan dosya, dokunma */
+static int naming; static char oldTitle[TITLE];       /* WAV yazmadan once ad sorma ekrani */
 static int cur,trashed,lastPend,failMs;
 static int flash[TR],msgMs,dirtyMs=-1,req;
 static char msg[32];
@@ -324,7 +325,7 @@ void core_boot(int last,const u8*old,int len){
 int core_page(void){return page;}
 const u8*core_song(int i){return(const u8*)&lib[i];}
 void core_result(int r,int i,int ok){
-  if(r==REQ_EXPORT){if(ok>0){char m[32]="WAV YAZILDI: ",n[12];num(n,ok);cpy(m+13,n,12);say(m);msgMs=4000;}else say("WAV YAZILAMADI!");}
+  if(r==REQ_EXPORT){if(ok>0){char m[32];cpy(m,S.title,TITLE);int k=0;while(m[k])k++;if(ok>1){m[k++]=' ';num(m+k,ok);while(m[k])k++;}cpy(m+k," YAZILDI",32-k);say(m);msgMs=4000;}else say("WAV YAZILAMADI!");}
   else if(!ok){say("KAYDED" I_ "LEMED" I_ "!");failMs=5000;if(r==REQ_LAST)lastPend=1;else if(!pend[i])pend[i]=r==REQ_WRITE?1:2;}
 }
 int core_poll(void){
@@ -397,6 +398,24 @@ static void editTitle(int d){
   S.title[tcol]=ABC[(k+d+z)%z];
   while(n&&S.title[n-1]==' ')S.title[--n]=0; touch();
 }
+static void pressName(int b){
+  int n=0;while(S.title[n])n++;
+  switch(b){
+    case B_LEFT:case B_RIGHT:tcol=(tcol+(b==B_RIGHT?1:13))%14;break;
+    case B_UP:case B_DOWN:editTitle(b==B_UP?1:-1);break;
+    case B_X:if(tcol<n){for(int i=tcol;i<n;i++)S.title[i]=S.title[i+1];while(--n>0&&S.title[n-1]==' ')S.title[n-1]=0;touch();}break;
+    case B_B:cpy(S.title,oldTitle,TITLE);naming=0;touch();break;
+    case B_A:if(!S.title[0])num3(S.title,S_ "ARKI ",cur);naming=0;touch();core_commit();req=REQ_EXPORT<<8;break;
+  }
+}
+void core_wav_name(char o[32]){
+  static const char T[]="?ISGUOC"; int n=0;
+  for(int i=0;S.title[i]&&i<TITLE-1;i++){u8 c=S.title[i];if(c<7)c=T[c];
+    o[n++]=(c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c==' '||c=='-'?c:'_';}
+  while(n&&o[n-1]==' ')n--;
+  int k=0;while(k<n&&o[k]==' ')k++; for(int i=k;i<n;i++)o[i-k]=o[i]; n-=k;
+  if(!n){const char*d="SARKI";for(;d[n];n++)o[n]=d[n];} o[n]=0;
+}
 static void pageSong(int b){
   int d=b==B_RIGHT?1:b==B_LEFT?-1:0;
   if(b==B_UP){grow=(grow+5)%6;return;} if(b==B_DOWN){grow=(grow+1)%6;return;}
@@ -407,11 +426,12 @@ static void pageSong(int b){
       else if(b==B_A){u8*x=&S.chain[gcol];*x=*x>=PT?0:(*x+1)%PT;touch();}
       else if(b==B_B){S.chain[gcol]=255;touch();}break;
     case 3:if(d||b==B_A){S.master8^=1;touch();}break;
-    case 4:if(b==B_A)req=REQ_EXPORT<<8;break;
+    case 4:if(b==B_A){cpy(oldTitle,S.title,TITLE);naming=1;tcol=0;}break;
     case 5:if(b==B_A){core_commit();req=REQ_QUIT<<8;}break;
   }
 }
 static void press(int b){
+  if(naming){pressName(b);return;}
   if(b==B_SELECT){selUsed=0;return;}
   if(held>>B_SELECT&1){selUsed=1;combo(b);return;}
   if(b==B_START){if(page==4&&openRow(1))return;play(!playing);return;}
@@ -557,11 +577,19 @@ u32*core_draw(void){
   num(b,S.bpm);text(116,20,b,INK);text(144,20,"BPM",DIM); text(176,20,"%",DIM);num(b,S.swing);text(184,20,b,INK);
   text(218,20,playing?PL_:SQ_,playing?RED:DIM);
   if(page==0)draw0();else if(page==1)draw1();else if(page==2)draw2();else if(page==3)draw3();else draw4();
-  if((held>>B_SELECT&1)&&page==4){rect(0,176,SCR,64,INK);text(6,181,UP_ DN_ " TEMPO    " LF_ RT_ " SWING",WHT);
+  if(naming);
+  else if((held>>B_SELECT&1)&&page==4){rect(0,176,SCR,64,INK);text(6,181,UP_ DN_ " TEMPO    " LF_ RT_ " SWING",WHT);
     text(6,202,"A  S" I_ "L" I_ "NEN" I_ " GER" I_ " GET" I_ "R",trashed?WHT:DIM);text(6,223,"START  KAYDET VE " C_ "IK",YEL);}
   else if(held>>B_SELECT&1){rect(0,176,SCR,64,INK);
     text(6,181,UP_ DN_ " TEMPO    " LF_ RT_ " SWING",WHT);text(6,195,"X  KOPYALA  Y  YAPI" S_ "TIR",WHT);
     text(6,209,"A  GER" I_ " AL  B  TEM" I_ "ZLE",WHT);text(6,223,"START  KAYDET VE " C_ "IK",YEL);}
+  if(naming){
+    rect(0,60,SCR,112,INK);textc(120,68,"WAV DOSYASININ ADI",WHT);
+    for(int i=0;i<14;i++)rect(9+i*16,104,14,2,i==tcol?YEL:DIM);
+    for(int i=0;S.title[i]&&i<14;i++){char g[2]={S.title[i],0};text(12+i*16,92,g,i==tcol?YEL:WHT);}
+    text(8,120,LF_ RT_ " YER   " UP_ DN_ " HARF   X S" I_ "L",WHT);
+    rect(8,138,108,22,RED);textc(62,145,"A  WAV YAZ",WHT);rect(124,138,108,22,DIM);textc(178,145,"B  VAZGE" C_,WHT);
+  }
   if(msgMs>0){rect(0,104,SCR,24,RED);textc(120,112,msg,WHT);}
   return fb;
 }

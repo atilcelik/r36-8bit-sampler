@@ -75,6 +75,15 @@ int main(int c,char**v){ if(c<2)return 1; O=v[1]; core_init(44100);
    /* ad */
    tap(B_L1);tap(B_A);tap(B_RIGHT);for(int i=0;i<4;i++)tap(B_B);shot("sarki");core_result(REQ_WRITE,3,0);shot("mesaj");
   }
+  /* WAV adi */
+  {u8 d[4000];core_load_state(z,n);memcpy(d,core_state(),n);char*ti=(char*)d+n-16,w[32];
+   memcpy(ti,"\002ARKI/\001\003\004\005\006 ",13);ti[13]=0;core_load_state(d,n);core_wav_name(w);T(!strcmp(w,"SARKI_IGUOC"));
+   memset(ti,0,16);core_load_state(d,n);core_wav_name(w);T(!strcmp(w,"SARKI"));
+   strcpy(ti,"GECE");core_load_state(d,n);extern int core_page(void);
+   for(int i=0;i<5&&core_page()!=3;i++)tap(B_R1);for(int i=0;i<6;i++){tap(B_DOWN);tap(B_A);char*x=(char*)core_state()+n-16;core_poll();tap(B_X);if(!strcmp(x,"ECE"))break;}
+   char*x=(char*)core_state()+n-16;T(!strcmp(x,"ECE"));tap(B_RIGHT);tap(B_UP);T(!strcmp(x,"E\006E"));shot("wavadi");
+   tap(B_B);T(!strcmp(x,"GECE"));while(core_poll());tap(B_A);tap(B_UP);tap(B_A);T(!strcmp(x,"\003ECE"));int q,e=0;while((q=core_poll()))if(q>>8==REQ_EXPORT)e++;T(e==1);
+   core_result(REQ_EXPORT,0,2);shot("wavyazildi");}
   /* rastgele tus */
   core_load_state(z,n);for(int i=0;i<60000;i++){core_button(rand()%14,rand()&1);core_tick(rand()%40);core_render(b,rand()%600);if(i%7==0)core_draw();core_poll();}
   printf(bad?"%d HATA\n":"TUM TESTLER GECTI\n",bad); return bad; }

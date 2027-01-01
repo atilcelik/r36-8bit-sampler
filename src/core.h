@@ -29,6 +29,7 @@ const u8 *core_song(int slot);
 int  core_page(void);
 void core_commit(void);                     /* bekleyen degisikligi yazilacaklara koy */
 /* WAV: basla, 0 donene kadar parca parca cek. Sarki modunda zincir bir kez, yoksa desen 4 kez calinir. */
+void core_wav_name(char out[32]);           /* sarki adi, dosya adina uygun (ASCII), uzantisiz */
 void core_export_start(void);
 int  core_export(i16 *out, int n);
 #endif

@@ -18,14 +18,14 @@ R36 Plus / R36S gibi ArkOS yüklü el konsollarını **8 bit sampler ve davul ma
 - **Canlı çalma**: yön tuşları ve A/B/X/Y sekiz pad olur. Kayıt en yakın adıma oturur.
 - **8 bit ses**: kanal başına 1-8 bit, 2-22 kHz örnekleme hızı, perde, süre, başlangıç/bitiş, ters çalma.
 - **Kendi sesleriniz**: WAV dosyaları açılışta 8 bit mono'ya çevrilir.
-- **WAV çıktısı**: parçanızı ses dosyası olarak SD karta yazar.
+- **WAV çıktısı**: parçanızı şarkının adıyla ses dosyası olarak SD karta yazar.
 - **Otomatik kayıt**: her şarkı kendi dosyasına birkaç saniye içinde kaydedilir.
 - ARCADE ana ekranında kendi menüsü olur. Oyunlarınıza ve diğer ayarlara dokunmaz.
 
 ## Gereksinimler
 
 - ArkOS yüklü, RK3326 işlemcili bir konsol. 720×720 ekranlı R36 Plus için hazırlandı. Görüntü diğer ekranlarda ortalanır, ama onlarda denenmedi.
-- İlk sürümdür: bir R36 Plus'a kuruldu, otomatik testleri geçti. Cihaz üzerindeki görüntü, ses ve tuş denemesi henüz tamamlanmadı.
+- R36 Plus üzerinde (ArkOS, 720×720) denendi: görüntü, ses, tuşlar ve WAV yazma çalışıyor.
 - Kurulum için konsolla aynı Wi-Fi'de bir bilgisayar.
 
 Ek yazılım gerekmez; ArkOS'un kendi SDL2 kütüphanesi kullanılır.
@@ -93,7 +93,9 @@ Sampler'ı yeniden açın, **SES** sayfasında **KAYNAK** satırından sesi seç
 
 ## Müziği dışarı alma
 
-**ŞARKI** sayfasında **WAV YAP** satırına gelip A'ya basın. MOD "ŞARKI" ise zincir baştan sona bir kez, "TEK DESEN" ise seçili desen dört kez yazılır. Şarkının adı aynı sayfadaki **AD** satırından değişir. Dosyalar 44,1 kHz, 16 bit mono WAV olarak `/roms/sampler/wav/muzik-001.wav`, `muzik-002.wav` diye sıralanır.
+**ŞARKI** sayfasında **WAV YAP** satırına gelip A'ya basın. Açılan ekranda şarkının adını ◀▶ ve ▲▼ ile yazın (X harf siler), A ile onaylayın. MOD "ŞARKI" ise zincir baştan sona bir kez, "TEK DESEN" ise seçili desen dört kez yazılır. Dosya şarkının adını alır: `/roms/sampler/wav/GECE YOLU.wav`. Aynı ad varsa eskisi silinmez, `GECE YOLU 2.wav` yazılır. Dosya adında Türkçe harfler sadeleşir (Ş → S, Ğ → G), böylece her bilgisayarda açılır. Ses 44,1 kHz, 16 bit mono.
+
+<img src="docs/wav.png" width="360" alt="WAV adı ekranı">
 
 SD kartı bilgisayara takıp `sampler/wav` klasöründen alın ya da Wi-Fi ile kopyalayın:
 

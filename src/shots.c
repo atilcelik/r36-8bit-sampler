@@ -14,4 +14,4 @@ int main(int c,char**v){ if(c<2)return 1; O=v[1]; core_init(44100); core_boot(0,
   tap(B_R1); run(1200); tap(B_L2); core_button(B_DOWN,1);core_button(B_A,1);shot("pad");core_button(B_DOWN,0);core_button(B_A,0);tap(B_L2);
   run(400); tap(B_SELECT); tap(B_SELECT); core_button(B_Y,1);run(60);shot("nota");core_button(B_Y,0);tap(B_SELECT);tap(B_SELECT);tap(B_SELECT);
   tap(B_R1); for(int i=0;i<2;i++)tap(B_R2); tap(B_DOWN);tap(B_DOWN);tap(B_DOWN); run(2000); shot("ses");
-  tap(B_R1); tap(B_START); tap(B_DOWN); tap(B_A); tap(B_START); run(2500); tap(B_DOWN); shot("sarki"); return 0; }
+  tap(B_R1); tap(B_START); tap(B_DOWN); tap(B_A); tap(B_START); run(2500); tap(B_DOWN); shot("sarki"); tap(B_START);tap(B_DOWN);tap(B_DOWN);tap(B_A);tap(B_RIGHT);tap(B_RIGHT);shot("wav"); return 0; }

@@ -58,10 +58,11 @@ static void library(void){
   if(b){snprintf(q,sizeof q,"%s.eski",p);rename(p,q);free(b);} }
 
 static void le(u8*p,u32 v,int n){while(n--){*p++=(u8)v;v>>=8;}}
-/* Parcayi root/wav/muzik-NNN.wav olarak yazar. Dosya numarasini, hata olursa 0 dondurur. */
+/* Parcayi root/wav/SARKI ADI.wav olarak yazar. Ayni ad varsa "SARKI ADI 2.wav" olur, eskisi ezilmez.
+   Kacinci dosya oldugunu, hata olursa 0 dondurur. */
 static int export_wav(int rate){
-  char p[600]; int no=1; snprintf(p,sizeof p,"%s/wav",root); mkdir(p,0755);
-  for(;no<1000;no++){snprintf(p,sizeof p,"%s/wav/muzik-%03d.wav",root,no);if(access(p,F_OK))break;} if(no==1000)return 0;
+  char p[640],nm[32]; int no=1; snprintf(p,sizeof p,"%s/wav",root); mkdir(p,0755); core_wav_name(nm);
+  for(;no<1000;no++){if(no==1)snprintf(p,sizeof p,"%s/wav/%s.wav",root,nm);else snprintf(p,sizeof p,"%s/wav/%s %d.wav",root,nm,no);if(access(p,F_OK))break;} if(no==1000)return 0;
   FILE*f=fopen(p,"wb"); if(!f)return 0;
   u8 h[44]="RIFF....WAVEfmt "; u32 by=0; int n,ok=fwrite(h,1,44,f)==44; i16 b[1024];
   SDL_PauseAudioDevice(dev,1);                          /* callback durur, kilit tutmaya gerek yok */
