@@ -2,13 +2,23 @@
 
 R36 Plus / R36S gibi ArkOS yüklü el konsollarını **8 bit sampler ve davul makinesine** dönüştürür. Davul, bass, synth ve melodi kanallarıyla 16 adımlı ritim yazar, tuşlarla canlı çalar, kendi WAV seslerinizi 8 bit'e çevirirsiniz.
 
-*English summary at the bottom.*
+**Türkçe** · [English](README.en.md) · [Adım adım kullanım](docs/KULLANIM.md) · [Müzikler](muzikler/README.md)
 
 | Liste | Ritim | Pad |
 |---|---|---|
 | ![Liste sayfası](docs/liste.png) | ![Ritim sayfası](docs/ritim.png) | ![Pad sayfası](docs/pad.png) |
 | **Nota** | **Ses** | **Şarkı** |
 | ![Nota modu](docs/nota.png) | ![Ses sayfası](docs/ses.png) | ![Şarkı sayfası](docs/sarki.png) |
+
+## Yenilikler (1 Ocak 2027)
+
+- **Şarkı listesi**: şarkılar artık birbirinin üzerine yazılmaz. Yeni oluşturun, kopyalayın, silin, silineni geri getirin.
+- **10 hazır ritim** ve A-B-C-D-E bölümlü **Gece Yolu** şarkısı.
+- **WAV dosyası şarkının adını taşır**: yazmadan önce adı sorar, aynı adlı eski dosyayı silmez.
+- **Kullanıma açık 13 parça**: [müzikler](muzikler/README.md) klasöründe, atıf vererek ücretsiz kullanabilirsiniz.
+- **Ekran görüntülü [adım adım anlatım](docs/KULLANIM.md)**, Türkçe ve İngilizce.
+
+Eski sürümden geçişte şarkılarınız listeye taşınır.
 
 ## Özellikler
 
@@ -39,8 +49,8 @@ ARCADE → **Options** → **Enable Remote Services**. IP adresi **Options → N
 Bilgisayarınızda (`KONSOL_IP` yerine konsolun adresini yazın):
 
 ```bash
-git clone https://github.com/atilcelik/r36-8bit-sampler.git
-scp -r r36-8bit-sampler ark@KONSOL_IP:/home/ark/
+git clone --depth 1 https://github.com/atilcelik/r36-8bit-sampler.git
+COPYFILE_DISABLE=1 tar -C r36-8bit-sampler --exclude .git --exclude muzikler -cf - . | ssh ark@KONSOL_IP "mkdir -p ~/sampler-kur && tar -xf - -C ~/sampler-kur"
 ```
 
 ArkOS'un varsayılan kullanıcı adı ve şifresi `ark` / `ark`. Şifre yazarken ekranda görünmez.
@@ -49,16 +59,20 @@ ArkOS'un varsayılan kullanıcı adı ve şifresi `ark` / `ark`. Şifre yazarken
 
 ```bash
 ssh ark@KONSOL_IP
-cd ~/r36-8bit-sampler
+cd ~/sampler-kur
 ./install.sh
 ```
 
-Ekran bir kez yeniden başlar.
+Ekran bir kez yeniden başlar. Sonraki güncellemelerde de aynı adımları uygulayın; şarkılarınız ve sesleriniz silinmez.
 
 ### 4. Açın
 ARCADE ana ekranında **8 Bit Sampler** sistemine girin, listeden bir ritim seçip START'a basın.
 
 ![ARCADE menü görseli](docs/menu-gorseli.png)
+
+## Adım adım kullanım
+
+Şarkı seçmekten WAV almaya kadar 23 adım, ekran görüntüleriyle: **[docs/KULLANIM.md](docs/KULLANIM.md)**
 
 ## Tuşlar
 
@@ -139,12 +153,19 @@ Menü girişi ve program silinir. `/roms/sampler` içindeki sesleriniz ve şark�
 
 Bu proje [Claude Code](https://claude.com/claude-code) ile yapıldı. Yazı tipi: [font8x8](https://github.com/dhepper/font8x8) (kamu malı).
 
----
+## Müzikler ve atıf
 
-## English summary
+[muzikler/](muzikler/README.md) klasöründeki 13 parçayı videoda, oyunda, yayında ya da ticari işte ücretsiz kullanabilirsiniz. Tek koşul atıf vermektir:
 
-Turns an **ArkOS** handheld (R36 Plus / R36S family, RK3326) into an **8-bit sampler and drum machine**: 8 tracks (drums, bass, synth, two melodic voices), 16 steps, 8 patterns, a song list with 10 starter beats and one five-section song, live pad recording, pattern chaining, per-track bit depth and sample rate, and your own WAV files from `/roms/sampler/samples`. Enable SSH on the console, copy this repo to it, run `./install.sh`, then open **8 Bit Sampler** on the EmulationStation main screen. `~/sampler8/uninstall.sh` removes it. To try it without a console, open `web/index.html` in a browser. The UI is in Turkish.
+```
+Müzik: "Gece Yolu", Atıl Çelik, 8 Bit Sampler
+https://github.com/atilcelik/r36-8bit-sampler
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+```
+
+Sampler ile kendi yaptığınız müzik için atıf gerekmez.
 
 ## Lisans
 
-MIT
+- **Program ve kaynak kod**: [MIT](LICENSE)
+- **`muzikler/` klasöründeki parçalar**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.tr), Atıl Çelik
